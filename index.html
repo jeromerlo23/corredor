@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14234f">
+<title>Tercer Tiempo Runner</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #14234f;
+    position: fixed; inset: 0;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  canvas { display: block; touch-action: none; }
+
+  /* ---------- Marcador de arriba ---------- */
+  #hud {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding: max(12px, env(safe-area-inset-top)) 14px 0;
+    pointer-events: none; z-index: 5;
+  }
+  .filaHud { display: flex; justify-content: space-between; align-items: center; }
+  .grupoIzq { display: flex; align-items: center; gap: 8px; }
+  #hudX2 {
+    font-family: "Arial Black", Impact, sans-serif; font-size: 34px; color: #fff;
+    -webkit-text-stroke: 2px #c8102e; text-shadow: 0 0 12px #ff3355, 0 3px 0 #14234f;
+    animation: late .5s ease-in-out infinite alternate;
+  }
+
+  /* palabra C H O D E R E */
+  #palabra { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+  .letraHud {
+    width: 30px; height: 34px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Arial Black", Impact, sans-serif; font-size: 21px;
+    background: rgba(20, 35, 79, .55); color: rgba(200, 205, 215, .45);
+    border: 2px solid rgba(255,255,255,.18);
+  }
+  .letraHud.on {
+    background: linear-gradient(180deg, #ffffff 0%, #d9dee4 45%, #a9b1ba 100%);
+    color: #c8102e; border-color: #c8102e;
+    box-shadow: 0 0 10px rgba(255, 60, 80, .7);
+  }
+  .letraVuela {
+    position: fixed; z-index: 7; pointer-events: none;
+    font-family: "Arial Black", Impact, sans-serif; font-size: 64px; color: #c8102e;
+    -webkit-text-stroke: 2px #e8ecf0; text-shadow: 0 0 18px #ff3355;
+    transform: translate(-50%, -50%) scale(1);
+    transition: left .55s ease-in, top .55s ease-in, transform .55s ease-in, opacity .55s;
+  }
+  #destello {
+    position: fixed; inset: 0; z-index: 6; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,60,80,.35) 45%, rgba(20,35,79,0) 75%);
+    transition: opacity .35s ease-out;
+  }
+
+  /* barra del poder */
+  #poderBarra { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  #poderBarra img { width: 46px; height: 46px; border-radius: 50%; box-shadow: 0 0 14px #ff3355; }
+  .barra { width: 150px; height: 14px; border-radius: 99px; background: rgba(20,35,79,.7); border: 2px solid #fff; overflow: hidden; }
+  #poderRelleno { height: 100%; width: 100%; background: linear-gradient(90deg, #c8102e, #ff5a6e 50%, #2a5bd7); }
+
+  /* botón del poder */
+  #btnPoder {
+    position: fixed; z-index: 8; right: 16px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
+    width: 120px; height: 120px; margin: 0; padding: 0; border-radius: 50%;
+    background: radial-gradient(circle, #14234f 60%, #c8102e 100%);
+    border: 4px solid #fff; box-shadow: 0 0 22px 6px rgba(255, 50, 80, .8);
+    animation: latido .8s ease-in-out infinite;
+    overflow: visible;
+  }
+  #btnPoder img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+  #btnPoder span {
+    position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%);
+    white-space: nowrap; font-size: 13px; letter-spacing: .5px; font-weight: 900;
+    background: #c8102e; color: #fff; padding: 4px 10px; border-radius: 99px; border: 2px solid #fff;
+  }
+  #btnPoder:active { transform: scale(.94); box-shadow: 0 0 22px 6px rgba(255, 50, 80, .8); }
+  @keyframes latido {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 18px 4px rgba(255, 50, 80, .7); }
+    50% { transform: scale(1.1); box-shadow: 0 0 34px 12px rgba(90, 140, 255, .85); }
+  }
+  @keyframes late { from { transform: scale(1); } to { transform: scale(1.18); } }
+
+  /* boliche: estrobo suave y destello de transición */
+  #estrobo { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: #fff; opacity: 0; }
+  #flashBoliche {
+    position: fixed; inset: 0; z-index: 6; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle, #ffffff 0%, #e6b3ff 40%, #9b30ff 100%);
+  }
+
+  /* líneas de velocidad */
+  #lineas { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+  #lineas i {
+    position: absolute; top: 0; width: 3px; height: 140px; border-radius: 3px;
+    background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.85));
+    animation: linea .35s linear infinite;
+  }
+  @keyframes linea { from { transform: translateY(-160px); } to { transform: translateY(110vh); } }
+
+  /* avisos cortos */
+  .aviso {
+    position: fixed; left: 50%; top: 38%; z-index: 7; pointer-events: none;
+    transform: translate(-50%, -50%); white-space: nowrap;
+    font-family: "Arial Black", Impact, sans-serif; font-size: 24px; color: #fff;
+    -webkit-text-stroke: 1px #14234f; text-shadow: 0 3px 0 #c8102e, 0 0 14px rgba(0,0,0,.4);
+    animation: aviso 1.6s ease-out forwards;
+  }
+  @keyframes aviso {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); }
+    15% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+    75% { opacity: 1; transform: translate(-50%, -60%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -80%) scale(1); }
+  }
+  #finPoder {
+    margin-top: 12px; color: #fff; border-radius: 10px; padding: 8px;
+    background: linear-gradient(90deg, #c8102e, #14234f); font-weight: 800; font-size: 15px;
+  }
+  .pill {
+    background: rgba(20, 35, 79, .82);
+    color: #fff; font-weight: 800; font-size: 22px;
+    padding: 8px 16px; border-radius: 999px;
+    border: 3px solid #c8102e;
+    box-shadow: 0 3px 10px rgba(0,0,0,.25);
+    min-width: 70px; text-align: center;
+  }
+  .pop { animation: pop .25s ease-out; }
+  @keyframes pop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+  /* ---------- Pantallas (inicio, fin, pausa) ---------- */
+  .pantalla {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 20, 50, .45);
+    padding: 20px; box-sizing: border-box;
+  }
+  .oculto { display: none !important; }
+  .card {
+    background: #fff; border-radius: 22px; padding: 24px 22px;
+    width: 100%; max-width: 360px; text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35);
+    border-top: 10px solid #14234f;
+    border-bottom: 10px solid #c8102e;
+  }
+  .titulo {
+    font-family: "Arial Black", Impact, system-ui, sans-serif;
+    font-size: 34px; line-height: 1; color: #14234f; font-weight: 900;
+    letter-spacing: 1px;
+  }
+  .titulo span { color: #c8102e; }
+  .sub { color: #333; font-size: 16px; margin: 12px 0 14px; }
+  .ayuda {
+    background: #f1f3f8; border-radius: 14px; padding: 10px 12px;
+    font-size: 14px; color: #222; text-align: left; line-height: 1.6;
+  }
+  button {
+    margin-top: 16px; width: 100%;
+    font-size: 22px; font-weight: 900; letter-spacing: 1px;
+    color: #fff; background: #c8102e;
+    border: none; border-radius: 14px; padding: 14px 0;
+    box-shadow: 0 5px 0 #8a0b20; cursor: pointer;
+    font-family: inherit;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #8a0b20; }
+  .record { color: #14234f; font-weight: 700; margin: 12px 0 0; font-size: 15px; }
+  #msjFin {
+    font-family: "Arial Black", Impact, system-ui, sans-serif;
+    font-size: 25px; color: #c8102e; line-height: 1.15; margin-bottom: 14px;
+  }
+  .emoji { font-size: 44px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .stat { background: #f1f3f8; border-radius: 12px; padding: 8px 4px; }
+  .stat b { display: block; font-size: 24px; color: #14234f; }
+  .stat small { color: #555; font-size: 12px; }
+  #nuevoRecord {
+    margin-top: 12px; color: #fff; background: #14234f; border-radius: 10px;
+    padding: 6px; font-weight: 900; letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud" class="oculto">
+  <div class="filaHud">
+    <div class="grupoIzq">
+      <div class="pill" id="hudMetros">0 m</div>
+      <div id="hudX2" class="oculto">x2</div>
+    </div>
+    <div class="pill" id="hudJuntados">🍺 0</div>
+  </div>
+  <div id="palabra"></div>
+  <div id="poderBarra" class="oculto">
+    <img src="logo-poder-chodere.png" alt="">
+    <div class="barra"><div id="poderRelleno"></div></div>
+  </div>
+</div>
+
+<div id="lineas" class="oculto"></div>
+<div id="destello"></div>
+<div id="estrobo"></div>
+<div id="flashBoliche"></div>
+
+<button id="btnPoder" class="oculto" aria-label="Poder Chodere">
+  <img src="logo-poder-chodere.png" alt="">
+  <span>PODER CHODERE</span>
+</button>
+
+<div id="inicio" class="pantalla">
+  <div class="card">
+    <div class="titulo">TERCER TIEMPO<br><span>RUNNER</span></div>
+    <p class="sub" id="subInicio">Escapale a la facu y a los rivales del clásico.</p>
+    <div class="ayuda">
+      👈👉 Deslizá a los costados: cambiás de carril<br>
+      👆 Deslizá para arriba: saltás<br>
+      👇 Deslizá para abajo: te tirás al piso<br>
+      ⚡ Juntá las letras <b>CHODERE</b> y activá el Poder<br>
+      <small>En la compu: con las flechas del teclado (el Poder, con Enter).</small>
+    </div>
+    <button id="btnJugar">JUGAR</button>
+    <p class="record" id="recordInicio"></p>
+  </div>
+</div>
+
+<div id="fin" class="pantalla oculto">
+  <div class="card">
+    <div class="emoji" id="emojiFin">💥</div>
+    <div id="msjFin">Te bochó Física II</div>
+    <div class="stats">
+      <div class="stat"><b id="finMetros">0</b><small>metros</small></div>
+      <div class="stat"><b id="finJuntados">0</b><small id="finJuntadosNombre">cervezas</small></div>
+      <div class="stat"><b id="finRecord">0</b><small>récord (m)</small></div>
+    </div>
+    <div id="finPoder" class="oculto"></div>
+    <div id="nuevoRecord" class="oculto">🏆 ¡NUEVO RÉCORD!</div>
+    <button id="btnOtra">JUGAR DE NUEVO</button>
+  </div>
+</div>
+
+<div id="pausa" class="pantalla oculto">
+  <div class="card">
+    <div class="titulo">PAUSA</div>
+    <button id="btnSeguir">SEGUIR</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =====================================================================
+   CONFIGURACIÓN — cambiá estos números para ajustar el juego
+   ===================================================================== */
+const CONFIG = {
+  velocidadInicial: 14,        // metros por segundo al arrancar
+  velocidadMaxima: 32,         // la velocidad nunca pasa de esto
+  aumentoVelocidad: 0.012,     // cuánto sube la velocidad por cada metro recorrido
+
+  frecuenciaObstaculos: 1.0,   // 1 = normal · 1.5 = más obstáculos · 0.7 = menos
+  separacionInicial: 30,       // metros entre filas de obstáculos al principio
+  separacionMinima: 15,        // metros entre filas cuando ya va muy rápido
+  metrosLibresAlInicio: 45,    // metros sin obstáculos al arrancar
+
+  frecuenciaCervezas: 1.0,     // 1 = normal · 2 = el doble · 0.5 = la mitad
+
+  alturaSalto: 2.0,            // metros que sube al saltar
+  duracionSalto: 0.65,         // segundos que está en el aire
+  duracionDeslizamiento: 0.75, // segundos que queda tirado en el piso
+  alturaMesa: 1.1,             // metros desde el piso hasta abajo de la tapa de la mesa
+                               // (tirado, el jugador mide 0.8: más alto = más fácil pasar abajo)
+
+  velocidadRival: 6,           // qué tan rápido viene corriendo el rival de frente
+
+  // ----- Letras y Poder Chodere -----
+  palabra: ['C', 'H', 'O', 'D', 'E', 'R', 'E'], // las letras a juntar, en orden
+  distanciaLetras: 1000,       // metros en los que se reparten las letras
+  duracionPoder: 10,           // segundos que dura el poder
+  multiplicadorVelocidadPoder: 1.5, // 1.5 = corre 50% más rápido con el poder
+  multiplicadorPuntosPoder: 2, // los metros y las cervezas cuentan x2
+  puntosPorRivalTumbado: 50,   // metros extra por cada rival que tumbás con el poder
+  puntosPorLibrosTumbados: 30, // metros extra por cada pila de libros que desarmás con el poder
+  puntosPorMesaTumbada: 40,    // metros extra por cada mesa que das vuelta con el poder
+  invencibilidadExtra: 1.0,    // segundos que seguís invencible (titilando) cuando termina el poder
+};
+
+// ----- Modo boliche (solo mientras dura el Poder Chodere) -----
+const BOLICHE = {
+  activado: true,              // false = el poder funciona igual, pero sin boliche
+  bpm: 125,                    // ritmo de las luces, la pista y el baile
+  colores: ['#9b30ff', '#ff2fa8', '#2f7bff', '#22e07a'], // violeta, rosa, azul, verde
+  intensidadDestellos: 0.35,   // estrobo: 0 = nada · 0.35 = suave · 1 = lo máximo (igual es suave)
+  cantidadBailarinas: 18,      // chicas bailando a los costados (0 = ninguna)
+  humo: true,                  // humo de colores a los costados (false si se traba)
+};
+
+// Qué se junta: "cerveza" o "pelota"  ← cambiá SOLO esta línea
+const OBJETO_A_JUNTAR = 'cerveza';
+
+/* ===================================================================== */
+
+const COLORES = {
+  azul: '#14234f', rojo: '#c8102e', blanco: '#f4f4f4',
+  piel: '#e2ae84', pelo: '#3b2516',
+};
+const MATERIAS = [
+  'Análisis Matemático I', 'Análisis Matemático II', 'Física I', 'Física II',
+  'Estabilidad', 'Álgebra y Geometría', 'Química General', 'Termodinámica',
+  'Mecánica Racional', 'Probabilidad y Estadística', 'Resistencia de Materiales',
+  'Cálculo Numérico', 'Electrotecnia', 'Hormigón Armado', 'Mecánica de Fluidos',
+  'Sistemas de Representación',
+];
+const EQUIPOS = [
+  { nombre: 'Los Tilos', color: '#1f8f3a', short: '#f4f4f4' },
+  { nombre: 'La Plata Rugby', color: '#f2c40f', short: '#1c3f94' },
+];
+const CARTELES = [
+  ['TERCER TIEMPO', '#c8102e'], ['BAR EL HOOKER', '#14234f'], ['CHORI & BIRRA', '#e07b00'],
+  ['SCRUM CERVECERÍA', '#1d6b3a'], ['NO A LOS PARCIALES', '#6b2d8f'], ['ASADO POST PARTIDO', '#8a2b1b'],
+  ['VAMOS EL CLUB', '#c8102e'], ['LA FACU PUEDE ESPERAR', '#14234f'],
+];
+
+const CARRILES = [-2.2, 0, 2.2];
+const Z_APARICION = -120;   // dónde nacen los obstáculos (lejos, dentro de la niebla)
+
+const COLECCIONABLES = {
+  cerveza: { nombre: 'cervezas', icono: '🍺', crear: crearChopp },
+  pelota:  { nombre: 'pelotas',  icono: '🏉', crear: crearPelotaColeccionable },
+};
+const JUNTAR = COLECCIONABLES[OBJETO_A_JUNTAR] || COLECCIONABLES.cerveza;
+
+/* ---------- utilidades chiquitas ---------- */
+const rand = (a, b) => a + Math.random() * (b - a);
+const elegir = arr => arr[Math.floor(Math.random() * arr.length)];
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function mezclar(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* =====================================================================
+   ESCENA, CÁMARA Y LUCES
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+document.body.appendChild(renderer.domElement);
+const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+const scene = new THREE.Scene();
+const COLOR_NIEBLA = 0xd3e9f4;
+scene.fog = new THREE.Fog(COLOR_NIEBLA, 40, 130);
+scene.background = texturaCielo();
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 260);
+let camDist = 9;
+
+const hemi = new THREE.HemisphereLight(0xe8f4ff, 0x5a8a40, 1.6);
+scene.add(hemi);
+const sol = new THREE.DirectionalLight(0xfff0d8, 1.9);
+sol.position.set(-6, 12, 5);
+scene.add(sol);
+
+/* ---------- cachés para no crear cosas repetidas (más fluido) ---------- */
+const cacheMat = {};
+function mat(color) { return cacheMat[color] || (cacheMat[color] = new THREE.MeshLambertMaterial({ color })); }
+const cacheMatPlano = {};
+function matPlano(color) { return cacheMatPlano[color] || (cacheMatPlano[color] = new THREE.MeshLambertMaterial({ color, flatShading: true })); }
+const cacheGeo = {};
+function geoCaja(w, h, d) { const k = w + '_' + h + '_' + d; return cacheGeo[k] || (cacheGeo[k] = new THREE.BoxGeometry(w, h, d)); }
+function caja(padre, w, h, d, material, x, y, z) {
+  const m = new THREE.Mesh(geoCaja(w, h, d), material);
+  m.position.set(x, y, z); padre.add(m); return m;
+}
+function texturaDeCanvas(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
+  return t;
+}
+
+/* ---------- cielo con degradé y nubes ---------- */
+function texturaCielo() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#2f7fd0'); g.addColorStop(0.35, '#7fbbe9');
+  g.addColorStop(0.55, '#d3e9f4'); g.addColorStop(1, '#d3e9f4');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 512);
+  x.fillStyle = 'rgba(255,255,255,0.85)';
+  const nubes = [[40, 70, 1], [170, 120, 1.3], [110, 190, 0.8], [220, 40, 0.7]];
+  for (const [nx, ny, s] of nubes) {
+    for (let i = 0; i < 5; i++) {
+      x.beginPath(); x.ellipse(nx + (i - 2) * 12 * s, ny + Math.sin(i * 2) * 4, 18 * s, 9 * s, 0, 0, Math.PI * 2); x.fill();
+    }
+  }
+  return texturaDeCanvas(c);
+}
+
+/* ---------- sombra redonda falsa (más liviana que sombras reales) ---------- */
+const texSombra = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const matSombra = new THREE.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false });
+const geoSombra = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function crearSombra(ancho, largo) {
+  const s = new THREE.Mesh(geoSombra, matSombra);
+  s.scale.set(ancho, 1, largo); s.position.y = 0.02; s.userData.sombra = true; return s;
+}
+
+/* ---------- brillo para las cervezas ---------- */
+const texBrillo = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(255,230,150,0.35)'); g.addColorStop(1, 'rgba(255,220,120,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const matBrillo = new THREE.SpriteMaterial({ map: texBrillo, color: 0xffd76b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 });
+
+/* =====================================================================
+   CANCHA (pasto con franjas, líneas y 3 carriles) — se mueve la textura
+   ===================================================================== */
+const LARGO_TEXTURA = 40; // metros que abarca un "dibujo" de la cancha
+const texCancha = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 1024;
+  const x = c.getContext('2d');
+  const ancho = 40, ppmX = 512 / ancho, ppmY = 1024 / LARGO_TEXTURA;
+  const px = m => (m + ancho / 2) * ppmX;
+  // pasto de afuera
+  x.fillStyle = '#4b9338'; x.fillRect(0, 0, 512, 1024);
+  for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#4b9338' : '#478c35'; x.fillRect(0, i * 5 * ppmY, 512, 5 * ppmY); }
+  // franjas de corte en la cancha
+  for (let i = 0; i < 8; i++) {
+    x.fillStyle = i % 2 ? '#5fb146' : '#52a03d';
+    x.fillRect(px(-7), i * 5 * ppmY, 14 * ppmX, 5 * ppmY);
+  }
+  // separación suave entre carriles
+  x.fillStyle = 'rgba(255,255,255,0.16)';
+  for (const m of [-3.3, -1.1, 1.1, 3.3]) x.fillRect(px(m) - 2, 0, 4, 1024);
+  // líneas laterales
+  x.fillStyle = '#ffffff';
+  for (const m of [-6.5, 6.5]) x.fillRect(px(m) - 3, 0, 6, 1024);
+  // línea que cruza la cancha
+  x.fillRect(px(-6.5), 512 - 3, 13 * ppmX, 6);
+  // líneas punteadas
+  for (let y = 0; y < 1024; y += 40) for (const m of [-5, 5]) x.fillRect(px(m) - 2, y, 4, 20);
+  for (let xx = px(-6.5); xx < px(6.5); xx += 34) x.fillRect(xx, 2, 18, 5);
+  const t = texturaDeCanvas(c);
+  t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+const LARGO_PISO = 170;
+texCancha.repeat.set(1, LARGO_PISO / LARGO_TEXTURA);
+const piso = new THREE.Mesh(new THREE.PlaneGeometry(40, LARGO_PISO), new THREE.MeshLambertMaterial({ map: texCancha }));
+piso.rotation.x = -Math.PI / 2;
+piso.position.z = 25 - LARGO_PISO / 2;
+scene.add(piso);
+const pisoAfuera = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#478c35'));
+pisoAfuera.rotation.x = -Math.PI / 2; pisoAfuera.position.set(0, -0.02, -100);
+scene.add(pisoAfuera);
+
+/* =====================================================================
+   COSTADOS: tribunas, árboles, carteles y postes H
+   ===================================================================== */
+const LARGO_SEG = 24, N_SEG = 7;
+const COLORES_HINCHAS = ['#14234f', '#14234f', '#c8102e', '#c8102e', '#ffffff', '#f2c40f', '#2a7fd0', '#333333', '#e07b00', '#7a3fa0'];
+const PIELES = ['#f1c7a0', '#e2ae84', '#c68b5e', '#8d5a3b'];
+const matInstancias = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+function crearTribuna(s) {
+  const g = new THREE.Group();
+  const L = LARGO_SEG, N = 4, x0 = 8.9, paso = 1.3;
+  for (let i = 0; i < N; i++) {
+    const h = 0.55 + i * 0.65;
+    caja(g, paso, h, L - 0.3, mat(i % 2 ? '#c9c2b5' : '#b8b0a2'), s * (x0 + i * paso + paso / 2), h / 2, 0);
+  }
+  caja(g, 0.2, 0.85, L - 0.3, mat(COLORES.azul), s * (x0 - 0.1), 0.42, 0);
+  const xFondo = s * (x0 + N * paso + 0.15);
+  caja(g, 0.3, 4.6, L - 0.3, mat(COLORES.azul), xFondo, 2.3, 0);
+  caja(g, 0.34, 0.35, L - 0.3, mat(COLORES.rojo), xFondo, 4.78, 0);
+  const techo = caja(g, 2.8, 0.15, L - 0.3, mat(COLORES.rojo), s * (x0 + N * paso - 1.2), 5.0, 0);
+  techo.rotation.z = s * 0.12;
+  // hinchas (muchos muñequitos en una sola pieza para que sea liviano)
+  const max = N * 36;
+  const cuerpos = new THREE.InstancedMesh(geoCaja(0.42, 0.5, 0.36), matInstancias, max);
+  const cabezas = new THREE.InstancedMesh(geoCaja(0.24, 0.24, 0.24), matInstancias, max);
+  cuerpos.frustumCulled = cabezas.frustumCulled = false;
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  let n = 0;
+  for (let i = 0; i < N; i++) {
+    const h = 0.55 + i * 0.65;
+    for (let z = -L / 2 + 0.6; z < L / 2 - 0.5 && n < max; z += 0.68) {
+      if (Math.random() < 0.22) continue;
+      d.position.set(s * (x0 + i * paso + paso / 2 + rand(-0.15, 0.15)), h + 0.27, z + rand(-0.1, 0.1));
+      d.rotation.set(0, rand(-0.3, 0.3), 0); d.updateMatrix();
+      cuerpos.setMatrixAt(n, d.matrix); cuerpos.setColorAt(n, col.set(elegir(COLORES_HINCHAS)));
+      d.position.y = h + 0.66; d.updateMatrix();
+      cabezas.setMatrixAt(n, d.matrix); cabezas.setColorAt(n, col.set(elegir(PIELES)));
+      n++;
+    }
+  }
+  cuerpos.count = cabezas.count = n;
+  g.add(cuerpos, cabezas);
+  return g;
+}
+
+const geoTronco = new THREE.CylinderGeometry(0.16, 0.24, 1.4, 6).translate(0, 0.7, 0);
+const geoCono1 = new THREE.ConeGeometry(1.4, 2.8, 7).translate(0, 2.6, 0);
+const geoCono2 = new THREE.ConeGeometry(1.0, 2.0, 7).translate(0, 3.7, 0);
+const geoCopa = new THREE.IcosahedronGeometry(1.5, 0).translate(0, 2.6, 0);
+const VERDES = ['#2f7d3a', '#3b8f3f', '#24663a', '#4f9b3a'];
+function crearArbol() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geoTronco, matPlano('#7a5232')));
+  const verde = matPlano(elegir(VERDES));
+  if (Math.random() < 0.5) { g.add(new THREE.Mesh(geoCono1, verde)); g.add(new THREE.Mesh(geoCono2, verde)); }
+  else g.add(new THREE.Mesh(geoCopa, verde));
+  g.rotation.y = rand(0, 6);
+  return g;
+}
+function crearArboleda(s) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 5; k++) {
+    const a = crearArbol();
+    a.position.set(s * rand(12, 21), 0, rand(-LARGO_SEG / 2, LARGO_SEG / 2));
+    a.scale.setScalar(rand(0.85, 1.3)); g.add(a);
+  }
+  return g;
+}
+const cacheCartel = {};
+function texturaCartel(texto, color) {
+  const k = texto + color; if (cacheCartel[k]) return cacheCartel[k];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 136;
+  const x = c.getContext('2d');
+  x.fillStyle = color; x.fillRect(0, 0, 512, 136);
+  x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(0, 0, 512, 12); x.fillRect(0, 124, 512, 12);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let tam = 64; x.font = `900 ${tam}px "Arial Black", Impact, sans-serif`;
+  while (x.measureText(texto).width > 470 && tam > 20) { tam -= 2; x.font = `900 ${tam}px "Arial Black", Impact, sans-serif`; }
+  x.fillText(texto, 256, 70);
+  return (cacheCartel[k] = new THREE.MeshLambertMaterial({ map: texturaDeCanvas(c) }));
+}
+let indiceCartel = 0;
+function crearCartel(s, z) {
+  const g = new THREE.Group();
+  const [texto, color] = CARTELES[indiceCartel++ % CARTELES.length];
+  const oscuro = mat('#2a2a2a');
+  const tabla = new THREE.Mesh(geoCaja(3.4, 0.9, 0.1), [oscuro, oscuro, oscuro, oscuro, texturaCartel(texto, color), oscuro]);
+  tabla.position.y = 0.85; g.add(tabla);
+  caja(g, 0.08, 0.5, 0.08, oscuro, -1.4, 0.25, -0.05);
+  caja(g, 0.08, 0.5, 0.08, oscuro, 1.4, 0.25, -0.05);
+  g.position.set(s * 7.5, 0, z);
+  g.rotation.y = s < 0 ? 0.9 : -0.9;
+  return g;
+}
+
+const segmentos = [];
+const PATRON = ['tribuna', 'tribuna', 'arboles', 'tribuna', 'arboles', 'tribuna', 'arboles'];
+for (const s of [-1, 1]) {
+  for (let i = 0; i < N_SEG; i++) {
+    const tipo = PATRON[(i + (s > 0 ? 3 : 0)) % N_SEG];
+    const g = tipo === 'tribuna' ? crearTribuna(s) : crearArboleda(s);
+    if (tipo === 'arboles') g.add(crearCartel(s, -LARGO_SEG / 4));
+    else if (Math.random() < 0.6) g.add(crearCartel(s, rand(-8, 8)));
+    g.position.z = 14 - i * LARGO_SEG;
+    scene.add(g); segmentos.push(g);
+  }
+}
+
+/* =====================================================================
+   PERSONAJES (muñeco hecho con cajas)
+   ---------------------------------------------------------------------
+   Para cambiar el jugador por un modelo 3D descargado, reemplazá la
+   función crearJugadorPrincipal(). Tiene que devolver:
+     { grupo,  animar(fase, modo) }
+   grupo  = el objeto 3D (con los pies en y=0, mirando hacia -Z)
+   modo   = 'correr' | 'saltar' | 'deslizar' | 'caido'
+   ===================================================================== */
+function crearMuneco(c) {
+  // c = { cuartos:[arribaIzq, arribaDer, abajoIzq, abajoDer], mangaIzq, mangaDer, short, medias, piel, pelo, pelota }
+  const m = v => (v && v.isMaterial) ? v : mat(v);
+  const grupo = new THREE.Group();
+  const cuerpo = new THREE.Group(); grupo.add(cuerpo);
+  // camiseta a cuartos
+  caja(cuerpo, 0.24, 0.3, 0.3, m(c.cuartos[0]), -0.12, 1.45, 0);
+  caja(cuerpo, 0.24, 0.3, 0.3, m(c.cuartos[1]), 0.12, 1.45, 0);
+  caja(cuerpo, 0.24, 0.3, 0.3, m(c.cuartos[2]), -0.12, 1.15, 0);
+  caja(cuerpo, 0.24, 0.3, 0.3, m(c.cuartos[3]), 0.12, 1.15, 0);
+  // cuello y cabeza
+  caja(cuerpo, 0.14, 0.1, 0.14, m(c.piel), 0, 1.64, 0);
+  const cabeza = new THREE.Group(); cabeza.position.set(0, 1.84, 0); cuerpo.add(cabeza);
+  caja(cabeza, 0.3, 0.32, 0.3, m(c.piel), 0, 0, 0);
+  caja(cabeza, 0.32, 0.1, 0.32, m(c.pelo), 0, 0.17, 0.01);
+  caja(cabeza, 0.32, 0.18, 0.08, m(c.pelo), 0, 0.06, 0.13);
+  caja(cabeza, 0.05, 0.05, 0.02, m('#1a1a1a'), -0.07, 0.03, -0.155);
+  caja(cabeza, 0.05, 0.05, 0.02, m('#1a1a1a'), 0.07, 0.03, -0.155);
+  // short
+  caja(cuerpo, 0.5, 0.28, 0.32, m(c.short), 0, 0.88, 0);
+  // piernas (con articulación en la cadera)
+  const piernas = [-1, 1].map(s => {
+    const p = new THREE.Group(); p.position.set(s * 0.13, 0.84, 0); cuerpo.add(p);
+    caja(p, 0.18, 0.3, 0.19, m(c.piel), 0, -0.17, 0);
+    caja(p, 0.17, 0.34, 0.18, m(c.medias), 0, -0.48, 0);
+    caja(p, 0.18, 0.12, 0.3, m('#1a1a1a'), 0, -0.76, -0.05);
+    return p;
+  });
+  // brazos (con articulación en el hombro)
+  const brazos = [-1, 1].map(s => {
+    const b = new THREE.Group(); b.position.set(s * 0.31, 1.55, 0); cuerpo.add(b);
+    caja(b, 0.15, 0.22, 0.17, m(s < 0 ? c.mangaIzq : c.mangaDer), 0, -0.08, 0);
+    caja(b, 0.12, 0.38, 0.13, m(c.piel), 0, -0.36, 0);
+    return b;
+  });
+  let pelota = null;
+  if (c.pelota) { pelota = crearPelotaRugby(); cuerpo.add(pelota); }
+
+  function animar(t, modo) {
+    const [pi, pd] = piernas, [bi, bd] = brazos;
+    cuerpo.rotation.set(0, 0, 0); cuerpo.position.set(0, 0, 0);
+    bi.rotation.set(0, 0, 0); bd.rotation.set(0, 0, 0);
+    pi.rotation.set(0, 0, 0); pd.rotation.set(0, 0, 0);
+    if (pelota) { pelota.position.set(0.3, 1.2, -0.1); pelota.rotation.set(0.3, 0, 0); }
+    if (modo === 'correr') {
+      const s = Math.sin(t);
+      pi.rotation.x = s * 0.9; pd.rotation.x = -s * 0.9;
+      bi.rotation.x = -s * 0.8; bd.rotation.x = s * 0.8;
+      cuerpo.position.y = Math.abs(Math.cos(t)) * 0.07;
+      cuerpo.rotation.x = -0.15;
+    } else if (modo === 'saltar') {
+      pi.rotation.x = 1.1; pd.rotation.x = -0.4;
+      bi.rotation.x = 2.5; bd.rotation.x = 2.5;
+      bi.rotation.z = -0.3; bd.rotation.z = 0.3;
+      cuerpo.rotation.x = -0.1;
+    } else if (modo === 'deslizar' || modo === 'tackle') {
+      cuerpo.rotation.x = -1.35; cuerpo.position.y = 0.22;
+      pd.rotation.x = -0.2;
+      bi.rotation.x = 2.9; bd.rotation.x = 2.9;
+      if (pelota) pelota.position.set(0, 2.3, -0.05);
+    } else if (modo === 'agachado') {
+      cuerpo.rotation.x = -0.6; cuerpo.position.y = -0.12;
+      pi.rotation.x = 0.9; pd.rotation.x = 0.4;
+      bi.rotation.x = 1.2; bd.rotation.x = 1.2;
+    } else if (modo === 'caido') {
+      cuerpo.rotation.x = 1.45; cuerpo.position.y = 0.2;
+      pi.rotation.x = 0.3; pd.rotation.x = -0.2;
+      bi.rotation.z = -1.2; bd.rotation.z = 1.2;
+      if (pelota) pelota.position.set(0.7, 1.6, 0.4);
+    }
+    // si tiene la pelota, el brazo derecho la abraza
+    if (pelota && (modo === 'correr' || modo === 'saltar')) { bd.rotation.x = 0.55; bd.rotation.z = 0.25; }
+  }
+  return { grupo, cuerpo, animar };
+}
+
+// El jugador de mi club: cuartos azul y rojo, mangas al revés, short blanco, medias rojas
+function crearJugadorPrincipal() {
+  return crearMuneco({
+    cuartos: [COLORES.azul, COLORES.rojo, COLORES.rojo, COLORES.azul],
+    mangaIzq: COLORES.rojo, mangaDer: COLORES.azul,
+    short: COLORES.blanco, medias: COLORES.rojo,
+    piel: COLORES.piel, pelo: COLORES.pelo, pelota: true,
+  });
+}
+
+function crearPelotaRugby() {
+  const g = new THREE.Group();
+  const bola = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat('#f3ead2'));
+  bola.scale.set(1, 1, 1.6); g.add(bola);
+  const franja = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.022, 5, 14), mat(COLORES.rojo));
+  g.add(franja);
+  return g;
+}
+
+/* =====================================================================
+   COSAS PARA JUNTAR
+   ===================================================================== */
+const matAmbar = new THREE.MeshLambertMaterial({ color: 0xf2a51f, emissive: 0x6a3a00, transparent: true, opacity: 0.93 });
+const matEspuma = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 });
+const matVidrio = new THREE.MeshLambertMaterial({ color: 0xfff1c8, emissive: 0x332a10, transparent: true, opacity: 0.75 });
+const geoVaso = new THREE.CylinderGeometry(0.21, 0.18, 0.44, 10);
+const geoEspuma = new THREE.CylinderGeometry(0.225, 0.225, 0.1, 10);
+const geoBurbuja = new THREE.SphereGeometry(0.09, 6, 5);
+const geoManija = new THREE.TorusGeometry(0.12, 0.035, 6, 10, Math.PI).rotateZ(-Math.PI / 2);
+const geoBase = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 10);
+function crearChopp() {
+  const g = new THREE.Group();
+  const p = new THREE.Group(); p.scale.setScalar(1.25); g.add(p);
+  p.add(new THREE.Mesh(geoVaso, matAmbar));
+  const esp = new THREE.Mesh(geoEspuma, matEspuma); esp.position.y = 0.26; p.add(esp);
+  for (const [bx, bz] of [[0.08, 0.05], [-0.09, 0.02], [0, -0.09]]) {
+    const b = new THREE.Mesh(geoBurbuja, matEspuma); b.position.set(bx, 0.32, bz); p.add(b);
+  }
+  const man = new THREE.Mesh(geoManija, matVidrio); man.position.x = 0.2; p.add(man);
+  const base = new THREE.Mesh(geoBase, matVidrio); base.position.y = -0.23; p.add(base);
+  const brillo = new THREE.Sprite(matBrillo); brillo.scale.setScalar(1.3); g.add(brillo);
+  return g;
+}
+function crearPelotaColeccionable() {
+  const g = new THREE.Group();
+  const p = crearPelotaRugby(); p.scale.setScalar(2.2); p.rotation.x = 0.6; g.add(p);
+  const brillo = new THREE.Sprite(matBrillo); brillo.scale.setScalar(1.3); g.add(brillo);
+  return g;
+}
+
+/* =====================================================================
+   OBSTÁCULOS
+   ===================================================================== */
+const COLORES_LIBRO = ['#8e2b2b', '#1f4e8c', '#2f7a45', '#6b3d8f', '#c0702a', '#22706f', '#3a3a3a', '#a3343f', '#b08a1e'];
+const matHojas = mat('#f3ead2');
+const cacheLomo = {};
+function matLomo(titulo, color) {
+  const k = titulo + color; if (cacheLomo[k]) return cacheLomo[k];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = color; x.fillRect(0, 0, 512, 96);
+  x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(0, 0, 512, 9); x.fillRect(0, 87, 512, 9);
+  x.fillStyle = '#e9c86b'; x.fillRect(0, 14, 512, 3); x.fillRect(0, 79, 512, 3);
+  x.fillStyle = '#fff6dc'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let tam = 46; x.font = `bold ${tam}px "Trebuchet MS", Arial, sans-serif`;
+  while (x.measureText(titulo).width > 480 && tam > 18) { tam -= 2; x.font = `bold ${tam}px "Trebuchet MS", Arial, sans-serif`; }
+  x.fillText(titulo, 256, 50);
+  return (cacheLomo[k] = new THREE.MeshLambertMaterial({ map: texturaDeCanvas(c) }));
+}
+function crearLibro(w, h, d) {
+  const titulo = elegir(MATERIAS), color = elegir(COLORES_LIBRO);
+  const tapa = mat(color);
+  // orden de caras de la caja: derecha, izquierda, arriba, abajo, frente (lomo), atrás
+  const libro = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [matHojas, matHojas, tapa, tapa, matLomo(titulo, color), matHojas]);
+  libro.userData.titulo = titulo;
+  return libro;
+}
+
+// Pila de libros en el piso (hay que saltarla)
+function fabricarPila() {
+  const g = new THREE.Group();
+  const n = 3 + (Math.random() < 0.5 ? 1 : 0);
+  let y = 0, titulo = '';
+  for (let i = 0; i < n; i++) {
+    const h = rand(0.24, 0.29);
+    const l = crearLibro(rand(1.3, 1.55), h, rand(0.95, 1.1));
+    l.position.set(rand(-0.08, 0.08), y + h / 2, rand(-0.06, 0.06));
+    l.rotation.y = rand(-0.14, 0.14);
+    g.add(l); y += h; titulo = l.userData.titulo;
+  }
+  g.add(crearSombra(2, 1.6));
+  return { tipo: 'pila', grupo: g, titulo, hit: { hx: 0.78, hz: 0.55, y0: 0, y1: y, oz: 0 } };
+}
+
+// Mesa de estudio con libros arriba (hay que pasar por debajo tirándose al piso)
+const ALTO_MESA = Math.max(0.85, CONFIG.alturaMesa);
+const geoPata = new THREE.CylinderGeometry(0.04, 0.035, 1, 6);
+function fabricarMesa() {
+  const g = new THREE.Group();
+  const madera = mat('#8a5a32'), maderaOscura = mat('#6b4325');
+  const ancho = 1.8, fondo = 1.0, grosor = 0.08;
+  const yTapa = ALTO_MESA + grosor / 2;
+  caja(g, ancho, grosor, fondo, madera, 0, yTapa, 0);
+  caja(g, ancho - 0.1, 0.1, 0.05, maderaOscura, 0, ALTO_MESA - 0.05, fondo / 2 - 0.06);
+  for (const px of [-1, 1]) for (const pz of [-1, 1]) {
+    const pata = new THREE.Mesh(geoPata, maderaOscura);
+    pata.scale.y = ALTO_MESA; pata.position.set(px * (ancho / 2 - 0.08), ALTO_MESA / 2, pz * (fondo / 2 - 0.08));
+    g.add(pata);
+  }
+  const arriba = ALTO_MESA + grosor;
+  // una o dos pilas de libros
+  let titulo = '';
+  const pilas = Math.random() < 0.5 ? [-0.4] : [-0.45, 0.15];
+  for (const px of pilas) {
+    let y = arriba;
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const h = rand(0.14, 0.18);
+      const l = crearLibro(rand(0.62, 0.72), h, rand(0.45, 0.52));
+      l.position.set(px + rand(-0.03, 0.03), y + h / 2, rand(-0.04, 0.08));
+      l.rotation.y = rand(-0.15, 0.15);
+      g.add(l); y += h; titulo = l.userData.titulo;
+    }
+  }
+  // un detalle: lámpara, mate o calculadora
+  const xDetalle = pilas.length === 1 ? 0.45 : 0.62;
+  const detalle = elegir(['lampara', 'mate', 'calculadora']);
+  if (detalle === 'lampara') {
+    const metal = mat('#2c6fb3');
+    caja(g, 0.22, 0.04, 0.18, metal, xDetalle, arriba + 0.02, 0);
+    const brazo = caja(g, 0.04, 0.45, 0.04, metal, xDetalle, arriba + 0.24, 0);
+    brazo.rotation.x = 0.25;
+    const pantalla = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.18, 8, 1, true), metal);
+    pantalla.position.set(xDetalle, arriba + 0.46, 0.08); pantalla.rotation.x = 0.6; g.add(pantalla);
+    const luz = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+    luz.position.set(xDetalle, arriba + 0.42, 0.1); g.add(luz);
+  } else if (detalle === 'mate') {
+    const calabaza = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat('#7a4a22'));
+    calabaza.scale.y = 1.2; calabaza.position.set(xDetalle, arriba + 0.1, 0.05); g.add(calabaza);
+    const yerba = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 8), mat('#5f8a2e'));
+    yerba.position.set(xDetalle, arriba + 0.2, 0.05); g.add(yerba);
+    const bombilla = caja(g, 0.015, 0.22, 0.015, mat('#c9c9c9'), xDetalle + 0.03, arriba + 0.27, 0.05);
+    bombilla.rotation.z = -0.3;
+    const termo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 8), mat('#b3202a'));
+    termo.position.set(xDetalle + 0.18, arriba + 0.17, -0.15); g.add(termo);
+  } else {
+    caja(g, 0.18, 0.03, 0.26, mat('#2a2a2a'), xDetalle, arriba + 0.015, 0.05);
+    caja(g, 0.14, 0.01, 0.06, mat('#b9d4a0'), xDetalle, arriba + 0.035, -0.03);
+    caja(g, 0.13, 0.01, 0.12, mat('#777777'), xDetalle, arriba + 0.035, 0.1);
+  }
+  g.add(crearSombra(2.2, 1.4));
+  return { tipo: 'mesa', grupo: g, titulo, hit: { hx: 0.88, hz: 0.55, y0: ALTO_MESA, y1: ALTO_MESA + 2, oz: 0 } };
+}
+
+// Rival del clásico (corre de frente, o se tira al tackle)
+function fabricarRival(tipo) {
+  const matCam = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const matShort = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const muneco = crearMuneco({
+    cuartos: [matCam, matCam, matCam, matCam], mangaIzq: matCam, mangaDer: matCam,
+    short: matShort, medias: matCam, piel: elegir(PIELES), pelo: elegir(['#3b2516', '#1a1a1a', '#8a5a2b', '#d9b26a']),
+  });
+  muneco.grupo.rotation.y = Math.PI; // mira hacia el jugador
+  const g = new THREE.Group(); g.add(muneco.grupo);
+  g.add(crearSombra(1.1, 1.1));
+  return { tipo, grupo: g, muneco, matCam, matShort, hit: { hx: 0.42, hz: 0.38, y0: 0, y1: 1.9, oz: 0 } };
+}
+
+const FABRICAS = {
+  pila: fabricarPila,
+  mesa: fabricarMesa,
+  rival: () => fabricarRival('rival'),
+  tackle: () => fabricarRival('tackle'),
+  moneda: () => { const g = new THREE.Group(); g.add(JUNTAR.crear()); return { tipo: 'moneda', grupo: g, hijo: g.children[0] }; },
+};
+
+/* ---------- reciclado de objetos (para que no se trabe) ---------- */
+const pools = { pila: [], mesa: [], rival: [], tackle: [], moneda: [] };
+const activos = [];
+function sacar(tipo, carril, z) {
+  let o = pools[tipo].pop();
+  if (!o) {
+    o = FABRICAS[tipo](); scene.add(o.grupo);
+    // guardo cómo está armado, para rearmarlo si sale volando con el poder
+    o.base = o.grupo.children.map(c => [c.position.clone(), c.rotation.clone()]);
+  }
+  if (o.desarmado) {
+    o.grupo.children.forEach((c, i) => { c.position.copy(o.base[i][0]); c.rotation.copy(o.base[i][1]); c.visible = true; });
+    o.desarmado = false;
+  }
+  o.carril = carril; o.x = CARRILES[carril]; o.z = z; o.t = Math.random() * 10;
+  o.grupo.visible = true; o.grupo.position.set(o.x, 0, z); o.grupo.scale.setScalar(1);
+  o.grupo.rotation.set(0, 0, 0);
+  o.borrar = false; o.volando = false; o.piezas = null;
+  activos.push(o);
+  return o;
+}
+function guardarTodos() {
+  for (const o of activos) { o.grupo.visible = false; pools[o.tipo].push(o); }
+  activos.length = 0;
+}
+
+function ponerObstaculo(tipo, carril, z) {
+  const o = sacar(tipo, carril, z);
+  if (tipo === 'pila') { o.mensaje = `Te bochó ${o.titulo}`; o.emoji = '📚'; }
+  else if (tipo === 'mesa') { o.mensaje = `Te quedaste estudiando ${o.titulo}`; o.emoji = '🤓'; }
+  else {
+    const eq = elegir(EQUIPOS);
+    o.matCam.color.set(eq.color);
+    o.matShort.color.set(eq.short);
+    o.activo = false;
+    o.hit.y1 = 1.9; o.hit.hz = 0.38; o.hit.oz = 0; o.hit.hx = 0.42;
+    o.mensaje = tipo === 'rival' ? `Te tackleó uno de ${eq.nombre}` : `Te tackleó bajo uno de ${eq.nombre}`;
+    o.emoji = '💥';
+  }
+  return o;
+}
+function ponerMoneda(carril, z, y) {
+  const o = sacar('moneda', carril, z);
+  o.y = y; o.recogida = false; o.tr = 0;
+  return o;
+}
+
+/* =====================================================================
+   LETRAS 3D (rojo y plateado, hechas con cubitos)
+   ===================================================================== */
+const matLetraRoja = new THREE.MeshLambertMaterial({ color: 0xd4142f, emissive: 0x5a0010 });
+const matPlata = new THREE.MeshPhongMaterial({ color: 0xd3d9e0, specular: 0xffffff, shininess: 90, emissive: 0x2a2e33 });
+const matBrilloLetra = new THREE.SpriteMaterial({ map: texBrillo, color: 0xff4d66, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 });
+const cacheLetra = {};
+function crearLetra3D(ch) {
+  if (cacheLetra[ch]) return cacheLetra[ch];
+  const N = 22, S = 4;                       // grilla de 22x22 cubitos
+  const c = document.createElement('canvas'); c.width = c.height = N * S;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = `900 ${N * S * 0.92}px "Arial Black", "Arial", sans-serif`;
+  x.fillText(ch, N * S / 2, N * S / 2 + S * 1.5);
+  const datos = x.getImageData(0, 0, N * S, N * S).data;
+  const lleno = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    let suma = 0;
+    for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) suma += datos[((j * S + b) * N * S + (i * S + a)) * 4 + 3];
+    lleno[j * N + i] = suma / (S * S) > 110;
+  }
+  const borde = (i, j) => {
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const ii = i + a, jj = j + b;
+      if (ii >= 0 && jj >= 0 && ii < N && jj < N && lleno[jj * N + ii]) return true;
+    }
+    return false;
+  };
+  const tam = 1.5 / N;
+  const rojas = [], platas = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const p = [(i - N / 2 + 0.5) * tam, (N / 2 - j - 0.5) * tam];
+    if (lleno[j * N + i]) rojas.push(p);
+    if (borde(i, j)) platas.push(p);
+  }
+  const g = new THREE.Group();
+  const d = new THREE.Object3D();
+  const armar = (lista, prof, material) => {
+    const im = new THREE.InstancedMesh(geoCaja(tam, tam, prof), material, Math.max(1, lista.length));
+    lista.forEach((p, k) => { d.position.set(p[0], p[1], 0); d.updateMatrix(); im.setMatrixAt(k, d.matrix); });
+    im.count = lista.length; im.frustumCulled = false;
+    g.add(im);
+  };
+  armar(platas, 0.22, matPlata);
+  armar(rojas, 0.34, matLetraRoja);
+  const brillo = new THREE.Sprite(matBrilloLetra); brillo.scale.setScalar(3); g.add(brillo);
+  g.visible = false;
+  scene.add(g);
+  return (cacheLetra[ch] = g);
+}
+
+let letrasJuntadas = 0, proximaLetraEn = 0, letra = null; // letra = la que está en la cancha ahora
+const ESPACIO_LETRAS = CONFIG.distanciaLetras / CONFIG.palabra.length;
+function resetLetras() {
+  if (letra) letra.grupo.visible = false;
+  letra = null; letrasJuntadas = 0;
+  proximaLetraEn = ESPACIO_LETRAS * 0.85;
+  armarPalabraHud();
+}
+function quiereLetra(z) {
+  return !letra && letrasJuntadas < CONFIG.palabra.length && recorrido - z >= proximaLetraEn;
+}
+function ponerLetra(carril, z, y) {
+  const g = crearLetra3D(CONFIG.palabra[letrasJuntadas]);
+  letra = { grupo: g, x: CARRILES[carril], z, y, t: 0 };
+  g.position.set(letra.x, y, z); g.rotation.set(0, 0, 0); g.visible = true;
+}
+function actualizarLetra(dt, avance) {
+  if (!letra) return;
+  letra.z += avance; letra.t += dt;
+  letra.grupo.rotation.y += dt * 2.4;
+  letra.grupo.position.set(letra.x, letra.y + Math.sin(letra.t * 3) * 0.1, letra.z);
+  if (estado !== 'jugando') return;
+  const alto = altoJugador();
+  if (Math.abs(letra.x - J.x) < 0.85 && Math.abs(letra.z) < 0.9 && letra.y > J.y - 0.4 && letra.y < J.y + alto + 0.35) {
+    juntarLetra();
+  } else if (letra.z > 3) {
+    // se escapó: vuelve a aparecer un poco más adelante
+    letra.grupo.visible = false; letra = null;
+    proximaLetraEn = recorrido + rand(125, 155);
+  }
+}
+function juntarLetra() {
+  const pos = new THREE.Vector3(letra.x, letra.y, letra.z).project(camera);
+  letra.grupo.visible = false; letra = null;
+  const indice = letrasJuntadas++;
+  proximaLetraEn = recorrido + ESPACIO_LETRAS * rand(0.8, 0.88); // (las filas suman unos metros más)
+  // destello y sonido
+  destello.style.transition = 'none'; destello.style.opacity = '1';
+  requestAnimationFrame(() => { destello.style.transition = 'opacity .35s ease-out'; destello.style.opacity = '0'; });
+  [660, 880, 1320].forEach((f, i) => setTimeout(() => sonido(f, f * 1.02, 0.12, 'triangle', 0.09), i * 70));
+  // la letra vuela hacia el contador de arriba
+  const casilla = palabraHud.children[indice];
+  const vuela = document.createElement('div');
+  vuela.className = 'letraVuela'; vuela.textContent = CONFIG.palabra[indice];
+  vuela.style.left = ((pos.x + 1) / 2 * window.innerWidth) + 'px';
+  vuela.style.top = ((1 - pos.y) / 2 * window.innerHeight) + 'px';
+  document.body.appendChild(vuela);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const r = casilla.getBoundingClientRect();
+    vuela.style.left = (r.left + r.width / 2) + 'px';
+    vuela.style.top = (r.top + r.height / 2) + 'px';
+    vuela.style.transform = 'translate(-50%, -50%) scale(.35)';
+  }));
+  setTimeout(() => {
+    vuela.remove();
+    casilla.classList.add('on');
+    casilla.classList.remove('pop'); void casilla.offsetWidth; casilla.classList.add('pop');
+    if (letrasJuntadas === CONFIG.palabra.length && !poder.usado) mostrarBotonPoder();
+  }, 560);
+}
+
+/* =====================================================================
+   GENERADOR DE FILAS (siempre deja al menos un carril libre)
+   ===================================================================== */
+function dificultad() {
+  return clamp((velocidadBase - CONFIG.velocidadInicial) / (CONFIG.velocidadMaxima - CONFIG.velocidadInicial), 0, 1);
+}
+function calcularSeparacion() {
+  const d = dificultad();
+  let h = lerp(CONFIG.separacionInicial, CONFIG.separacionMinima, d) * rand(0.85, 1.25) / CONFIG.frecuenciaObstaculos;
+  return Math.max(h, velocidad * 0.55, 13); // siempre hay tiempo para reaccionar
+}
+function elegirTipo() {
+  const op = [['pila', 3], ['mesa', 3]];
+  if (recorrido > 60) op.push(['rival', 2.6]);
+  if (recorrido > 150) op.push(['tackle', 2]);
+  let total = op.reduce((s, o) => s + o[1], 0), r = Math.random() * total;
+  for (const [t, p] of op) { if ((r -= p) <= 0) return t; }
+  return 'pila';
+}
+function generarFila(z, separacion) {
+  const d = dificultad();
+  const bloqueados = Math.random() < lerp(0.12, 0.6, d) ? 2 : 1; // nunca 3
+  const orden = mezclar([0, 1, 2]);
+  const ocupados = orden.slice(0, bloqueados), libres = orden.slice(bloqueados);
+  const conLetra = quiereLetra(z);
+  let letraPuesta = false;
+  for (const c of ocupados) {
+    const o = ponerObstaculo(elegirTipo(), c, z);
+    // letra arriba de una pila de libros: hay que saltar para agarrarla
+    if (conLetra && !letraPuesta && o.tipo === 'pila' && Math.random() < 0.6) {
+      ponerLetra(c, z, 2.6); letraPuesta = true; continue;
+    }
+    // a veces, un arco de cervezas sobre la pila de libros
+    if (o.tipo === 'pila' && Math.random() < 0.35 * CONFIG.frecuenciaCervezas) {
+      for (let i = -2; i <= 2; i++) ponerMoneda(c, z - i * 1.8, 1.0 + 1.5 * (1 - (i * i) / 6.25));
+    }
+  }
+  // si no, la letra va en un carril libre (hay que cambiar de carril)
+  if (conLetra && !letraPuesta) ponerLetra(elegir(libres), z, 1.1);
+  // fila de cervezas en un carril libre
+  if (Math.random() < 0.7 * CONFIG.frecuenciaCervezas) {
+    const c = elegir(libres);
+    const n = Math.max(2, Math.min(7, Math.floor((separacion - 8) / 2.2)));
+    for (let i = 0; i < n; i++) ponerMoneda(c, z - 4 - i * 2.2, 0.9);
+  }
+}
+
+/* =====================================================================
+   JUGADOR
+   ===================================================================== */
+const jugador = crearJugadorPrincipal();
+scene.add(jugador.grupo);
+const sombraJugador = crearSombra(1, 1); scene.add(sombraJugador);
+
+const GRAVEDAD = 8 * CONFIG.alturaSalto / (CONFIG.duracionSalto ** 2);
+const IMPULSO = 4 * CONFIG.alturaSalto / CONFIG.duracionSalto;
+const J = { carril: 1, x: 0, y: 0, vy: 0, enAire: false, desliza: false, tDesliz: 0, caidaRapida: false, fase: 0 };
+
+function resetJugador() {
+  Object.assign(J, { carril: 1, x: 0, y: 0, vy: 0, enAire: false, desliza: false, tDesliz: 0, caidaRapida: false });
+  jugador.grupo.rotation.set(0, 0, 0);
+}
+function accion(a) {
+  if (estado !== 'jugando') return;
+  if (a === 'izq') J.carril = Math.max(0, J.carril - 1);
+  else if (a === 'der') J.carril = Math.min(2, J.carril + 1);
+  else if (a === 'arriba') {
+    if (!J.enAire) { J.vy = IMPULSO; J.enAire = true; J.desliza = false; J.caidaRapida = false; sonido(320, 640, 0.14, 'sine', 0.05); }
+  } else if (a === 'abajo') {
+    if (J.enAire) J.caidaRapida = true;
+    else { J.desliza = true; J.tDesliz = CONFIG.duracionDeslizamiento; sonido(500, 180, 0.18, 'triangle', 0.05); }
+  }
+}
+function actualizarJugador(dt) {
+  const objetivo = CARRILES[J.carril];
+  const antes = J.x;
+  J.x += (objetivo - J.x) * (1 - Math.exp(-dt * 16));
+  if (J.enAire) {
+    J.vy -= GRAVEDAD * (J.caidaRapida ? 3 : 1) * dt;
+    J.y += J.vy * dt;
+    if (J.y <= 0) {
+      J.y = 0; J.enAire = false; J.vy = 0;
+      if (J.caidaRapida) { J.caidaRapida = false; J.desliza = true; J.tDesliz = CONFIG.duracionDeslizamiento; }
+    }
+  }
+  if (J.desliza) { J.tDesliz -= dt; if (J.tDesliz <= 0) J.desliza = false; }
+  J.fase += dt * velocidad * 0.9;
+  jugador.animar(J.fase, J.desliza ? 'deslizar' : J.enAire ? 'saltar' : 'correr');
+  jugador.grupo.position.set(J.x, J.y, 0);
+  jugador.grupo.rotation.z = clamp((antes - J.x) / Math.max(dt, 0.001) * 0.012, -0.3, 0.3);
+}
+function altoJugador() { return J.desliza ? 0.8 : 1.8; }
+
+/* =====================================================================
+   ESTADO DEL JUEGO
+   ===================================================================== */
+let estado = 'menu';
+let velocidad = CONFIG.velocidadInicial, velocidadBase = CONFIG.velocidadInicial;
+let metros = 0, juntados = 0, porRecorrer = 0;
+let recorrido = 0; // metros reales corridos (los "metros" del marcador pueden ir x2)
+let tMuerte = 0, temblor = 0, causa = null;
+let record = 0;
+try { record = parseInt(localStorage.getItem('tercerTiempoRunnerRecord') || '0', 10) || 0; } catch (e) {}
+
+const $ = id => document.getElementById(id);
+const hud = $('hud'), hudMetros = $('hudMetros'), hudJuntados = $('hudJuntados');
+$('subInicio').textContent = `Escapale a la facu y a los rivales del clásico. Juntá todas las ${JUNTAR.nombre} que puedas.`;
+$('finJuntadosNombre').textContent = JUNTAR.nombre;
+function mostrarRecordInicio() { $('recordInicio').textContent = record > 0 ? `🏆 Tu récord: ${record} m` : ''; }
+mostrarRecordInicio();
+
+/* ---------- contador de letras ---------- */
+const palabraHud = $('palabra'), destello = $('destello');
+function armarPalabraHud() {
+  palabraHud.innerHTML = '';
+  for (const ch of CONFIG.palabra) {
+    const s = document.createElement('div'); s.className = 'letraHud'; s.textContent = ch;
+    palabraHud.appendChild(s);
+  }
+}
+armarPalabraHud();
+
+/* =====================================================================
+   MODO BOLICHE (solo mientras dura el Poder Chodere)
+   ---------------------------------------------------------------------
+   Todo lo del boliche está en este bloque. Para apagarlo:
+   BOLICHE.activado = false (arriba, en la configuración).
+   ===================================================================== */
+
+// ---------- PULSO: el "corazón" del ritmo ----------
+// Las luces, la pista y el baile siguen este pulso.
+// Para sincronizar con música más adelante: en actualizarPulso, en vez de
+// sumar dt, poné PULSO.tiempo = el tiempo de la canción (audio.currentTime).
+const PULSO = { tiempo: 0, beat: 0, fase: 0, nuevoBeat: false };
+function actualizarPulso(dt) {
+  PULSO.tiempo += dt;
+  const b = PULSO.tiempo * BOLICHE.bpm / 60;  // cuántos golpes van
+  const n = Math.floor(b);
+  PULSO.nuevoBeat = n !== PULSO.beat;
+  PULSO.beat = n;
+  PULSO.fase = b - n;                          // 0 = recién golpeó, 1 = por golpear
+}
+
+const COLORES_BOLICHE = BOLICHE.colores.map(c => new THREE.Color(c));
+const NC = COLORES_BOLICHE.length;
+const colorBoliche = i => COLORES_BOLICHE[((i % NC) + NC) % NC];
+const grupoBoliche = new THREE.Group(); grupoBoliche.visible = false; scene.add(grupoBoliche);
+let enBoliche = false, festejo = 0;
+const DIA = {
+  fondo: scene.background, niebla: scene.fog.color.clone(),
+  cieloHemi: hemi.color.clone(), sueloHemi: hemi.groundColor.clone(), iHemi: hemi.intensity,
+  colSol: sol.color.clone(), iSol: sol.intensity,
+};
+
+// ---------- cielo de noche ----------
+const COLOR_NIEBLA_NOCHE = new THREE.Color('#2b0f4a');
+const cieloNoche = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#03010a'); g.addColorStop(0.4, '#12062a');
+  g.addColorStop(0.56, '#2b0f4a'); g.addColorStop(1, '#2b0f4a');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 70; i++) {
+    x.fillStyle = `rgba(255,255,255,${rand(0.3, 0.9)})`;
+    x.fillRect(rand(0, 256), rand(0, 240), 1.5, 1.5);
+  }
+  return texturaDeCanvas(c);
+})();
+
+// ---------- pista de baile (baldosas que se iluminan con el ritmo) ----------
+const FILAS_PISTA = 16, TAM_BALDOSA = 1.1;
+const PERIODO_PISTA = FILAS_PISTA * TAM_BALDOSA;
+const cPista = document.createElement('canvas'); cPista.width = 192; cPista.height = 512;
+const ctxPista = cPista.getContext('2d');
+const texBaile = texturaDeCanvas(cPista);
+texBaile.wrapS = THREE.ClampToEdgeWrapping; texBaile.wrapT = THREE.RepeatWrapping;
+texBaile.repeat.set(1, LARGO_PISO / PERIODO_PISTA);
+const azar = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+function dibujarPista(beat) {
+  const x = ctxPista, cw = 32, ch = 32;
+  x.globalAlpha = 1; x.fillStyle = '#07030f'; x.fillRect(0, 0, 192, 512);
+  const patron = Math.floor(beat / 8) % 3; // cada 8 golpes cambia el dibujo
+  for (let r = 0; r < FILAS_PISTA; r++) for (let c = 0; c < 6; c++) {
+    let prendida, color, brillo;
+    if (patron === 0) { prendida = true; color = r + c + beat; brillo = (r + beat) % 2 === 0 ? 1 : 0.45; }
+    else if (patron === 1) { prendida = (r + c + beat) % 2 === 0; color = beat + (c >> 1); brillo = 1; }
+    else { const h = azar(r * 7 + c * 13 + beat * 31); prendida = h > 0.4; color = Math.floor(h * 97); brillo = 0.6 + 0.4 * h; }
+    x.globalAlpha = prendida ? brillo : 0.12;
+    x.fillStyle = BOLICHE.colores[((color % NC) + NC) % NC];
+    x.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+    if (prendida) { x.globalAlpha = brillo * 0.5; x.fillStyle = '#ffffff'; x.fillRect(c * cw + 6, r * ch + 6, cw - 14, 4); }
+  }
+  // líneas de los 3 carriles
+  x.globalAlpha = 0.85; x.fillStyle = '#ffffff';
+  for (const lx of [64, 128]) x.fillRect(lx - 1.5, 0, 3, 512);
+  x.globalAlpha = 1;
+  texBaile.needsUpdate = true;
+}
+dibujarPista(0);
+const pista = new THREE.Mesh(new THREE.PlaneGeometry(6.6, LARGO_PISO), new THREE.MeshBasicMaterial({ map: texBaile }));
+pista.rotation.x = -Math.PI / 2; pista.position.set(0, 0.012, piso.position.z);
+grupoBoliche.add(pista);
+const pisoNoche = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#1b1030'));
+pisoNoche.rotation.x = -Math.PI / 2; pisoNoche.position.set(0, 0.004, -100);
+grupoBoliche.add(pisoNoche);
+
+// ---------- luces de colores (cambian con cada golpe) ----------
+const matLuces = BOLICHE.colores.map(c => new THREE.MeshBasicMaterial({ color: c }));
+function rotarLuces(beat) { matLuces.forEach((m, i) => m.color.copy(colorBoliche(i + beat))); }
+for (const s of [-1, 1]) { // bordes de neón de la pista
+  const borde = caja(grupoBoliche, 0.08, 0.04, LARGO_PISO, matLuces[s < 0 ? 0 : 1 % NC], s * 3.36, 0.03, piso.position.z);
+  borde.userData.fijo = true;
+}
+
+// ---------- costados: parlantes, cabina de DJ y barras de luces ----------
+const matParlante = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#161616'; x.fillRect(0, 0, 128, 256);
+  const cono = (cx, cy, r) => {
+    x.fillStyle = '#2b2b2b'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+    x.strokeStyle = '#555'; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, r * 0.7, 0, 7); x.stroke();
+    x.fillStyle = '#0d0d0d'; x.beginPath(); x.arc(cx, cy, r * 0.3, 0, 7); x.fill();
+  };
+  cono(64, 60, 26); cono(64, 170, 50);
+  return new THREE.MeshLambertMaterial({ map: texturaDeCanvas(c) });
+})();
+const matCajaNegra = mat('#101010'), matPared = mat('#120a1f'), matCano = mat('#4a4a55');
+const djs = [];
+function crearSegmentoBoliche(s, i) {
+  const g = new THREE.Group(), L = LARGO_SEG;
+  // parlantes grandes (la cara con los conos mira a la pista)
+  const caras = s < 0
+    ? [matParlante, matCajaNegra, matCajaNegra, matCajaNegra, matCajaNegra, matCajaNegra]
+    : [matCajaNegra, matParlante, matCajaNegra, matCajaNegra, matCajaNegra, matCajaNegra];
+  for (const pz of [-L / 2 + 3, L / 2 - 3]) {
+    const p = new THREE.Mesh(geoCaja(1.2, 2.6, 1.3), caras); p.position.set(s * 9, 1.3, pz); g.add(p);
+  }
+  // barra de luces (cada dos tramos, para que sea liviano)
+  const zb = L / 4;
+  if (i % 2 === 0) {
+    caja(g, 0.12, 4.6, 0.12, matCano, s * 7.6, 2.3, zb);
+    caja(g, 0.12, 0.12, 3.2, matCano, s * 7.6, 4.6, zb);
+    for (let k = 0; k < 4; k++) caja(g, 0.3, 0.3, 0.3, matLuces[(k + i) % NC], s * 7.6, 4.35, zb - 1.2 + k * 0.8);
+  }
+  // cabina de DJ (una por lado cada tanto)
+  if ((s < 0 && i === 1) || (s > 0 && i === 4)) {
+    caja(g, 1.3, 1.1, 2.4, mat('#1a1a1a'), s * 8.6, 0.55, -3);
+    caja(g, 0.05, 0.25, 2.3, matLuces[(i + 1) % NC], s * (8.6 - 0.66), 0.75, -3);
+    caja(g, 0.6, 0.08, 0.6, mat('#333333'), s * 8.6, 1.14, -3.6);
+    caja(g, 0.6, 0.08, 0.6, mat('#333333'), s * 8.6, 1.14, -2.4);
+    // el DJ (simple: cuerpo, cabeza, auriculares y brazos arriba)
+    const dj = new THREE.Group();
+    const piel = mat(elegir(PIELES)), negro = mat('#151515');
+    caja(dj, 0.45, 0.7, 0.3, negro, 0, 1.35, 0);
+    caja(dj, 0.3, 0.32, 0.3, piel, 0, 1.88, 0);
+    caja(dj, 0.36, 0.14, 0.12, matLuces[0], 0, 1.9, 0);
+    caja(dj, 0.12, 0.6, 0.12, piel, -0.3, 1.95, 0).rotation.z = -0.35;
+    caja(dj, 0.12, 0.6, 0.12, piel, 0.3, 1.95, 0).rotation.z = 0.35;
+    dj.position.set(s * 9.4, 0, -3);
+    g.add(dj); djs.push(dj);
+  }
+  return g;
+}
+// paredes del boliche con un neón: una sola pieza larga por lado (no hace falta moverlas)
+for (const s of [-1, 1]) {
+  caja(grupoBoliche, 0.4, 6, 300, matPared, s * 11.5, 3, -100);
+  caja(grupoBoliche, 0.1, 0.18, 300, matLuces[s < 0 ? 2 % NC : 3 % NC], s * 11.25, 3.6, -100);
+}
+const segmentosBoliche = [];
+for (const s of [-1, 1]) for (let i = 0; i < N_SEG; i++) {
+  const g = crearSegmentoBoliche(s, i);
+  g.position.z = 14 - i * LARGO_SEG;
+  grupoBoliche.add(g); segmentosBoliche.push(g);
+}
+
+// ---------- reflectores, bola de espejos y humo ----------
+const geoHaz = new THREE.ConeGeometry(1.4, 16, 14, 1, true).translate(0, -8, 0);
+const haces = [[-5, -6], [5, -14], [-3, -26], [4, -36], [0, -48]].map(([x, z], i) => {
+  const m = new THREE.Mesh(geoHaz, new THREE.MeshBasicMaterial({
+    color: colorBoliche(i), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+  m.position.set(x, 12, z); grupoBoliche.add(m); return m;
+});
+const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1),
+  new THREE.MeshPhongMaterial({ color: 0xdde3ea, specular: 0xffffff, shininess: 120, flatShading: true, emissive: 0x222233 }));
+bola.position.set(0, 9, -24); grupoBoliche.add(bola);
+caja(grupoBoliche, 0.04, 4, 0.04, mat('#888888'), 0, 12, -24);
+const brilloBola = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrillo, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
+brilloBola.scale.setScalar(4.5); brilloBola.position.copy(bola.position); grupoBoliche.add(brilloBola);
+
+const humos = [];
+if (BOLICHE.humo) {
+  const texHumo = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  for (let i = 0; i < 8; i++) {
+    const s = i % 2 ? 1 : -1;
+    const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: texHumo, color: colorBoliche(i), transparent: true, depthWrite: false, opacity: 0.18 }));
+    h.scale.set(7, 2.6, 1); h.position.set(s * rand(5, 8), 0.8, 10 - i * 16);
+    grupoBoliche.add(h); humos.push(h);
+  }
+}
+
+// ---------- estrobo suave y destello de transición ----------
+const estroboEl = $('estrobo'), flashEl = $('flashBoliche');
+function estrobo() {
+  const fuerza = clamp(BOLICHE.intensidadDestellos, 0, 1) * 0.18; // como mucho 18%: nunca un flash fuerte
+  if (fuerza <= 0) return;
+  estroboEl.style.transition = 'none'; estroboEl.style.opacity = String(fuerza);
+  requestAnimationFrame(() => { estroboEl.style.transition = 'opacity .18s ease-out'; estroboEl.style.opacity = '0'; });
+}
+function flashTransicion() {
+  flashEl.style.transition = 'none'; flashEl.style.opacity = '0.95';
+  requestAnimationFrame(() => requestAnimationFrame(() => { flashEl.style.transition = 'opacity .5s ease-out'; flashEl.style.opacity = '0'; }));
+}
+
+// ---------- entrar y salir del boliche ----------
+function entrarBoliche() {
+  if (!BOLICHE.activado || enBoliche) return;
+  enBoliche = true; festejo = 0;
+  flashTransicion();
+  grupoBoliche.visible = true;
+  segmentos.forEach(g => { g.visible = false; });
+  piso.visible = pisoAfuera.visible = false;
+  scene.background = cieloNoche;
+  scene.fog.color.copy(COLOR_NIEBLA_NOCHE);
+  hemi.groundColor.set('#5a2a8a');
+  sol.color.set('#ffffff');
+  PULSO.tiempo = 0; PULSO.beat = -1;
+  repartirBailarinas();
+}
+function salirBoliche(conFlash) {
+  if (!enBoliche) return;
+  enBoliche = false;
+  if (conFlash) flashTransicion();
+  grupoBoliche.visible = false;
+  segmentos.forEach(g => { g.visible = true; });
+  piso.visible = pisoAfuera.visible = true;
+  scene.background = DIA.fondo;
+  scene.fog.color.copy(DIA.niebla);
+  hemi.color.copy(DIA.cieloHemi); hemi.groundColor.copy(DIA.sueloHemi); hemi.intensity = DIA.iHemi;
+  sol.color.copy(DIA.colSol); sol.intensity = DIA.iSol;
+  estroboEl.style.opacity = '0';
+}
+function festejarBoliche() { festejo = 1.6; }
+
+function actualizarBoliche(dt, avance) {
+  if (!enBoliche) return;
+  actualizarPulso(dt);
+  const { beat, fase } = PULSO;
+  if (PULSO.nuevoBeat) {
+    dibujarPista(beat);
+    rotarLuces(beat);
+    if (beat % 2 === 0) estrobo();
+  }
+  const golpe = Math.pow(1 - fase, 3); // fuerte justo en el golpe, después baja
+  // las luces de colores tiñen todo (obstáculos, cervezas, letras...)
+  const k = 1 - Math.exp(-dt * 8);
+  hemi.color.lerp(colorBoliche(beat), k); hemi.intensity = 1.9 + golpe * 0.5;
+  sol.color.lerp(colorBoliche(beat + 2), k); sol.intensity = 1.5 + golpe * 0.4;
+  haces.forEach((h, i) => {
+    h.rotation.z = Math.sin(PULSO.tiempo * 0.8 + i * 1.7) * 0.55;
+    h.rotation.x = Math.cos(PULSO.tiempo * 0.6 + i) * 0.4;
+    h.material.color.copy(colorBoliche(beat + i));
+    h.material.opacity = 0.11 + golpe * 0.08;
+  });
+  bola.rotation.y += dt * 1.2;
+  brilloBola.material.opacity = 0.3 + golpe * 0.4;
+  for (const d of djs) d.position.y = Math.sin(fase * Math.PI) * 0.08;
+  const zCam = camera.position.z;
+  for (const h of humos) {
+    h.position.z += avance;
+    if (h.position.z > zCam + 4) h.position.z -= 130;
+  }
+  actualizarBailarinas(dt, avance);
+}
+
+/* ---------- chicas bailando (todas juntas en 7 piezas: muy liviano) ---------- */
+const bailarinas = [];
+const PB = {}; // partes del cuerpo
+const LARGO_BAILE = 140;
+const ROPA = ['#ff3d8b', '#ffd23f', '#3ddcff', '#b04cff', '#ffffff', '#111111', '#ff7a3d', '#37e08a', '#e8112d'];
+const PELOS = ['#1a1a1a', '#3b2516', '#7a4a22', '#d9b26a', '#f2d58a', '#a8321e', '#ff5fa8', '#6a3df0'];
+const JEAN = '#3a5fa0';
+(function crearBailarinas() {
+  const n = Math.max(0, Math.floor(BOLICHE.cantidadBailarinas));
+  if (!n) return;
+  const geo = geoCaja(1, 1, 1);
+  const hacer = k => {
+    const im = new THREE.InstancedMesh(geo, matInstancias, k);
+    im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    grupoBoliche.add(im); return im;
+  };
+  Object.assign(PB, { piernas: hacer(n * 2), cadera: hacer(n), torso: hacer(n), brazos: hacer(n * 2), cabeza: hacer(n), pelo: hacer(n), peloLargo: hacer(n) });
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const s = i % 2 === 0 ? -1 : 1;
+    const ropa = elegir(['vestido', 'falda', 'jean']);
+    const top = elegir(ROPA), piel = elegir(PIELES), pelo = elegir(PELOS);
+    let cadera, pierna;
+    if (ropa === 'vestido') { cadera = top; pierna = piel; }
+    else if (ropa === 'falda') { cadera = elegir(ROPA); pierna = piel; }
+    else { cadera = JEAN; pierna = JEAN; }
+    PB.torso.setColorAt(i, col.set(top)); PB.cadera.setColorAt(i, col.set(cadera));
+    PB.piernas.setColorAt(i * 2, col.set(pierna)); PB.piernas.setColorAt(i * 2 + 1, col);
+    PB.brazos.setColorAt(i * 2, col.set(piel)); PB.brazos.setColorAt(i * 2 + 1, col);
+    PB.cabeza.setColorAt(i, col.set(piel));
+    PB.pelo.setColorAt(i, col.set(pelo)); PB.peloLargo.setColorAt(i, col);
+    const r = Math.random();
+    bailarinas.push({
+      x: s * rand(4.4, 7.2), z: 0,
+      giro: s < 0 ? rand(0.4, 1.0) : -rand(0.4, 1.0), // miran hacia la pista
+      estilo: i % 3, desfase: Math.random() < 0.5 ? 0 : 0.5,
+      rol: r < 0.3 ? 'saluda' : r < 0.55 ? 'aplaude' : '',
+      largo: Math.random() < 0.65, vestido: ropa === 'vestido', escala: rand(0.92, 1.06),
+    });
+  }
+  for (const k in PB) PB[k].instanceColor.needsUpdate = true;
+})();
+function repartirBailarinas() {
+  bailarinas.forEach((b, i) => { b.z = 6 - (i + 0.5) * (LARGO_BAILE / bailarinas.length) + rand(-2, 2); });
+}
+const mRaiz = new THREE.Matrix4(), mLocal = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
+const qA = new THREE.Quaternion(), eA = new THREE.Euler(), vA = new THREE.Vector3(), sA = new THREE.Vector3(), desp = new THREE.Vector3();
+function parte(im, idx, x, y, z, rx, rz, sx, sy, sz) {
+  mLocal.compose(vA.set(x, y, z), qA.setFromEuler(eA.set(rx, 0, rz)), sA.set(sx, sy, sz));
+  mFinal.multiplyMatrices(mRaiz, mLocal);
+  im.setMatrixAt(idx, mFinal);
+}
+function brazo(idx, x, rx, rz) { // gira desde el hombro
+  desp.set(0, -0.27, 0).applyEuler(eA.set(rx, 0, rz));
+  parte(PB.brazos, idx, x + desp.x, 1.3 + desp.y, desp.z, rx, rz, 0.09, 0.54, 0.1);
+}
+function actualizarBailarinas(dt, avance) {
+  const n = bailarinas.length;
+  if (!n) return;
+  const zCam = camera.position.z, t = PULSO.tiempo;
+  festejo = Math.max(0, festejo - dt);
+  for (let i = 0; i < n; i++) {
+    const b = bailarinas[i];
+    b.z += avance;
+    if (b.z > zCam + 2) b.z -= LARGO_BAILE;
+    const ritmo = PULSO.beat + PULSO.fase + b.desfase;
+    const f = ritmo % 1, vaiven = Math.sin(ritmo * Math.PI);
+    let y = 0, inclina = 0, dx = 0, li = [0, 0], ld = [0, 0]; // brazo izq/der: [adelante, costado]
+    if (festejo > 0) { // ¡festejan cuando tumbás a un rival!
+      y = Math.abs(Math.sin(t * 9)) * 0.3;
+      li = [0, -2.9 - Math.sin(t * 20) * 0.2]; ld = [0, 2.9 + Math.sin(t * 20) * 0.2];
+    } else {
+      if (b.estilo === 0) { // salta con los brazos arriba
+        y = Math.sin(f * Math.PI) * 0.22;
+        const arriba = 2.3 + Math.sin(f * Math.PI * 2) * 0.3; li = [0, -arriba]; ld = [0, arriba];
+      } else if (b.estilo === 1) { // brazos arriba balanceándose
+        y = Math.abs(Math.sin(f * Math.PI)) * 0.06; inclina = vaiven * 0.1;
+        li = [0, -(2.6 + vaiven * 0.35)]; ld = [0, 2.6 - vaiven * 0.35];
+      } else { // se balancea de un lado al otro
+        y = Math.abs(Math.sin(f * Math.PI)) * 0.05; inclina = vaiven * 0.16; dx = vaiven * 0.1;
+        li = [vaiven * 0.6, -0.25]; ld = [-vaiven * 0.6, 0.25];
+      }
+      const cerca = Math.abs(b.z) < 9;
+      if (cerca && b.rol === 'saluda') ld = [0, 2.5 + Math.sin(t * 14) * 0.45];
+      else if (cerca && b.rol === 'aplaude') { const a = 0.15 + Math.abs(Math.sin(t * 11)) * 0.35; li = [-1.3, -a]; ld = [-1.3, a]; }
+    }
+    mRaiz.compose(vA.set(b.x + dx, y, b.z), qA.setFromEuler(eA.set(0, b.giro, inclina)), sA.setScalar(b.escala));
+    parte(PB.piernas, i * 2, -0.09, 0.35, 0, 0, 0, 0.13, 0.7, 0.14);
+    parte(PB.piernas, i * 2 + 1, 0.09, 0.35, 0, 0, 0, 0.13, 0.7, 0.14);
+    if (b.vestido) parte(PB.cadera, i, 0, 0.72, 0, 0, 0, 0.44, 0.4, 0.3);
+    else parte(PB.cadera, i, 0, 0.8, 0, 0, 0, 0.34, 0.26, 0.22);
+    parte(PB.torso, i, 0, 1.12, 0, 0, 0, 0.32, 0.42, 0.2);
+    brazo(i * 2, -0.21, li[0], li[1]);
+    brazo(i * 2 + 1, 0.21, ld[0], ld[1]);
+    parte(PB.cabeza, i, 0, 1.48, 0, 0, 0, 0.24, 0.26, 0.24);
+    parte(PB.pelo, i, 0, 1.63, -0.01, 0, 0, 0.27, 0.09, 0.27);
+    if (b.largo) parte(PB.peloLargo, i, 0, 1.36, -0.13, 0, 0, 0.27, 0.46, 0.07);
+    else parte(PB.peloLargo, i, 0, 1.5, -0.13, 0, 0, 0.27, 0.2, 0.07);
+  }
+  for (const k in PB) PB[k].instanceMatrix.needsUpdate = true;
+}
+
+// Preparo todo del boliche al cargar, así no se traba al activar el poder
+repartirBailarinas();
+actualizarPulso(0); actualizarBailarinas(0, 0);
+grupoBoliche.visible = true;
+renderer.compile(scene, camera);
+grupoBoliche.visible = false;
+if (renderer.initTexture) { renderer.initTexture(cieloNoche); renderer.initTexture(texBaile); }
+
+/* =====================================================================
+   PODER CHODERE
+   ===================================================================== */
+const poder = { activo: false, usado: false, t: 0, tumbadosRivales: 0, tumbadosCosas: 0, factor: 1, gracia: 0 };
+// invencible mientras dura el poder y un ratito después
+const esInvencible = () => poder.activo || poder.gracia > 0;
+const btnPoder = $('btnPoder'), hudX2 = $('hudX2'), poderBarra = $('poderBarra'), poderRelleno = $('poderRelleno'), lineas = $('lineas');
+// líneas de velocidad a los costados
+for (let i = 0; i < 16; i++) {
+  const l = document.createElement('i');
+  const izq = i % 2 === 0;
+  l.style.left = (izq ? rand(1, 17) : rand(83, 99)) + '%';
+  l.style.animationDelay = (-rand(0, 0.35)).toFixed(2) + 's';
+  l.style.animationDuration = rand(0.25, 0.42).toFixed(2) + 's';
+  l.style.opacity = rand(0.4, 0.9).toFixed(2);
+  lineas.appendChild(l);
+}
+// aura roja y azul alrededor del jugador
+const texAura = texBrillo;
+const auras = [0xff2a3c, 0x2f6bff, 0xff2a3c, 0x2f6bff].map(color => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texAura, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  s.scale.setScalar(1.6); scene.add(s); return s;
+});
+const auraCentro = new THREE.Sprite(new THREE.SpriteMaterial({ map: texAura, color: 0xff6688, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+auraCentro.scale.set(2.2, 3, 1); scene.add(auraCentro);
+
+function mostrarBotonPoder() { btnPoder.classList.remove('oculto'); sonido(520, 1040, 0.3, 'square', 0.05); }
+function activarPoder() {
+  if (estado !== 'jugando' || poder.usado || letrasJuntadas < CONFIG.palabra.length) return;
+  poder.usado = true; poder.activo = true; poder.t = CONFIG.duracionPoder;
+  btnPoder.classList.add('oculto');
+  hudX2.textContent = 'x' + CONFIG.multiplicadorPuntosPoder;
+  hudX2.classList.remove('oculto'); poderBarra.classList.remove('oculto'); lineas.classList.remove('oculto');
+  aviso('⚡ ¡PODER CHODERE! ⚡');
+  sonido(200, 1200, 0.6, 'sawtooth', 0.08);
+  entrarBoliche();
+}
+function terminarPoder(conAviso) {
+  if (!poder.activo) return;
+  poder.activo = false;
+  hudX2.classList.add('oculto'); poderBarra.classList.add('oculto'); lineas.classList.add('oculto');
+  if (conAviso) {
+    aviso('Se terminó el Poder Chodere'); sonido(700, 200, 0.4, 'triangle', 0.07);
+    poder.gracia = CONFIG.invencibilidadExtra;
+  }
+  salirBoliche(conAviso);
+}
+function resetPoder() {
+  terminarPoder(false);
+  Object.assign(poder, { activo: false, usado: false, t: 0, tumbadosRivales: 0, tumbadosCosas: 0, factor: 1, gracia: 0 });
+  btnPoder.classList.add('oculto');
+  jugador.grupo.visible = true;
+}
+function actualizarPoder(dt) {
+  if (poder.activo) {
+    poder.t -= dt;
+    poderRelleno.style.width = Math.max(0, poder.t / CONFIG.duracionPoder * 100) + '%';
+    if (poder.t <= 0) terminarPoder(true);
+  } else if (poder.gracia > 0) {
+    poder.gracia = Math.max(0, poder.gracia - dt);
+  }
+  // el jugador titila durante la invencibilidad extra
+  jugador.grupo.visible = !(poder.gracia > 0 && Math.floor(poder.gracia * 14) % 2 === 1);
+  // la velocidad sube y baja de forma suave
+  const objetivo = poder.activo ? CONFIG.multiplicadorVelocidadPoder : 1;
+  poder.factor += (objetivo - poder.factor) * (1 - Math.exp(-dt * (poder.activo ? 3 : 1.2)));
+}
+function actualizarAura(tiempo) {
+  const fuerza = poder.activo && estado === 'jugando' ? 1 : 0;
+  const cy = J.y + (J.desliza ? 0.4 : 1.0), cz = J.desliza ? -0.6 : 0;
+  auras.forEach((s, i) => {
+    const a = tiempo * 5 + i * Math.PI / 2;
+    s.position.set(J.x + Math.cos(a) * 0.55, cy + Math.sin(a * 1.3) * 0.5, cz + Math.sin(a) * 0.4);
+    s.material.opacity = fuerza * 0.85;
+  });
+  auraCentro.position.set(J.x, cy, cz);
+  auraCentro.material.opacity = fuerza * (0.45 + Math.sin(tiempo * 10) * 0.15);
+}
+let avisosEnPantalla = 0;
+function aviso(texto) {
+  const d = document.createElement('div'); d.className = 'aviso'; d.textContent = texto;
+  d.style.top = `calc(38% + ${avisosEnPantalla * 42}px)`; // si hay otro aviso, va abajo
+  avisosEnPantalla++;
+  document.body.appendChild(d);
+  setTimeout(() => { d.remove(); avisosEnPantalla--; }, 1700);
+}
+// Con el poder, todo lo que chocás sale volando de forma cómica
+function tumbar(o) {
+  o.volando = true; o.tv = 0; o.altura = 0; o.desarmado = true;
+  const lado = Math.abs(o.x - J.x) < 0.3 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(o.x - J.x);
+  let puntos, texto;
+  // las sombras no vuelan
+  o.grupo.children.forEach(c => { if (c.userData.sombra) c.visible = false; });
+  if (o.tipo === 'rival' || o.tipo === 'tackle') {
+    // rival: sale girando por el aire hacia un costado
+    o.vx = lado * rand(7, 10); o.vy = rand(10, 13); o.vz = -velocidad * rand(0.75, 0.9); // queda a la vista mientras vuela
+    o.gx = rand(6, 12); o.gz = lado * rand(8, 14);
+    poder.tumbadosRivales++;
+    puntos = CONFIG.puntosPorRivalTumbado; texto = '¡TUMBADO!';
+    festejarBoliche();
+  } else if (o.tipo === 'pila') {
+    // pila: los libros se desarman y vuelan para todos lados
+    o.vx = 0; o.vy = 0; o.vz = -velocidad * 0.6; o.gx = 0; o.gz = 0;
+    desparramar(o, 1);
+    poder.tumbadosCosas++;
+    puntos = CONFIG.puntosPorLibrosTumbados; texto = '¡CHAU LIBROS!';
+  } else {
+    // mesa: se da vuelta y sale despedida, con los libros volando
+    o.vx = lado * rand(3, 5); o.vy = rand(8, 10); o.vz = -velocidad * 0.8;
+    o.gx = -rand(5, 8); o.gz = lado * rand(2, 5);
+    desparramar(o, 0.8);
+    poder.tumbadosCosas++;
+    puntos = CONFIG.puntosPorMesaTumbada; texto = '¡MESA DADA VUELTA!';
+  }
+  metros += puntos;
+  aviso(`${texto} +${puntos}`);
+  temblor = 0.15;
+  sonido(150, 600, 0.25, 'square', 0.08);
+}
+function desparramar(o, fuerza) {
+  o.piezas = [];
+  for (const c of o.grupo.children) {
+    if (!c.userData.titulo) continue; // solo los libros
+    o.piezas.push({ m: c, vx: rand(-6, 6) * fuerza, vy: rand(5, 11) * fuerza, vz: rand(-4, 1) * fuerza, rx: rand(-12, 12), rz: rand(-12, 12) });
+  }
+}
+btnPoder.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); activarPoder(); });
+
+function empezar() {
+  iniciarAudio();
+  guardarTodos();
+  resetJugador();
+  velocidad = velocidadBase = CONFIG.velocidadInicial;
+  metros = 0; recorrido = 0; juntados = 0; causa = null; temblor = 0;
+  resetLetras();
+  resetPoder();
+  // primeras filas ya puestas en el camino
+  let z = -CONFIG.metrosLibresAlInicio;
+  while (z > Z_APARICION) { const s = calcularSeparacion(); generarFila(z, s); z -= s; }
+  porRecorrer = Z_APARICION - z;
+  $('inicio').classList.add('oculto'); $('fin').classList.add('oculto'); $('pausa').classList.add('oculto');
+  hud.classList.remove('oculto');
+  ultimoMetroMostrado = -1; actualizarHUD(true);
+  estado = 'jugando';
+}
+
+let ultimoMetroMostrado = -1;
+function actualizarHUD(forzar) {
+  const m = Math.floor(metros);
+  if (m !== ultimoMetroMostrado || forzar) { hudMetros.textContent = m + ' m'; ultimoMetroMostrado = m; }
+  if (forzar) hudJuntados.textContent = `${JUNTAR.icono} ${juntados}`;
+}
+
+function morir(o) {
+  estado = 'muriendo'; causa = o; tMuerte = 0; temblor = 0.45;
+  J.desliza = false;
+  terminarPoder(false);
+  poder.gracia = 0; jugador.grupo.visible = true;
+  btnPoder.classList.add('oculto');
+  sonido(220, 50, 0.5, 'sawtooth', 0.12);
+}
+function mostrarFin() {
+  estado = 'fin';
+  const m = Math.floor(metros);
+  const nuevo = m > record;
+  if (nuevo) { record = m; try { localStorage.setItem('tercerTiempoRunnerRecord', String(record)); } catch (e) {} }
+  $('emojiFin').textContent = causa ? causa.emoji : '💥';
+  $('msjFin').textContent = causa ? causa.mensaje : '¡Game over!';
+  $('finMetros').textContent = m;
+  $('finJuntados').textContent = juntados;
+  $('finRecord').textContent = record;
+  $('nuevoRecord').classList.toggle('oculto', !nuevo);
+  const fp = $('finPoder');
+  if (poder.usado) {
+    const r = poder.tumbadosRivales, c = poder.tumbadosCosas;
+    fp.textContent = `⚡ Poder Chodere activado · tumbaste ${r} ${r === 1 ? 'rival' : 'rivales'}` +
+      (c ? ` y ${c} ${c === 1 ? 'obstáculo' : 'obstáculos'}` : '');
+    fp.classList.remove('oculto');
+  } else fp.classList.add('oculto');
+  hud.classList.add('oculto');
+  $('fin').classList.remove('oculto');
+  mostrarRecordInicio();
+}
+
+/* =====================================================================
+   MOVER EL MUNDO
+   ===================================================================== */
+function moverMundo(avance) {
+  texCancha.offset.y = (texCancha.offset.y + avance / LARGO_TEXTURA) % 1;
+  const zCam = camera.position.z;
+  for (const lista of [segmentos, segmentosBoliche]) {
+    for (const g of lista) {
+      g.position.z += avance;
+      if (g.position.z - LARGO_SEG / 2 > zCam + 2) g.position.z -= N_SEG * LARGO_SEG;
+    }
+  }
+  texBaile.offset.y = (texBaile.offset.y + avance / PERIODO_PISTA) % 1;
+}
+
+function actualizarObjetos(dt, avance) {
+  const zBorrar = camera.position.z + 3;
+  for (let i = activos.length - 1; i >= 0; i--) {
+    const o = activos[i];
+    o.z += avance; o.t += dt;
+    if (o.tipo === 'moneda') {
+      o.hijo.rotation.y += dt * 3;
+      let y = o.y + Math.sin(o.t * 3) * 0.08;
+      if (o.recogida) {
+        o.tr += dt; y += o.tr * 6;
+        o.grupo.scale.setScalar(1 + o.tr * 4);
+        if (o.tr > 0.16) o.borrar = true;
+      }
+      o.grupo.position.set(o.x, y, o.z);
+    } else if (o.volando) {
+      // algo tumbado con el poder: sale volando girando
+      o.tv += dt;
+      o.x += o.vx * dt; o.z += o.vz * dt; o.vy -= 22 * dt; o.altura = Math.max(0, o.altura + o.vy * dt);
+      o.grupo.rotation.x += o.gx * dt; o.grupo.rotation.z += o.gz * dt;
+      o.grupo.position.set(o.x, o.altura, o.z);
+      if (o.piezas) for (const p of o.piezas) { // libros volando para todos lados
+        p.vy -= 22 * dt;
+        p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+        p.m.rotation.x += p.rx * dt; p.m.rotation.z += p.rz * dt;
+      }
+      if (o.tv > 1.4) o.borrar = true;
+    } else if (o.tipo === 'rival') {
+      if (estado === 'jugando') {
+        if (!o.activo && o.z > -35) o.activo = true;
+        if (o.activo) o.z += CONFIG.velocidadRival * dt;
+      }
+      o.muneco.animar(o.t * 11, 'correr');
+      o.grupo.position.z = o.z;
+    } else if (o.tipo === 'tackle') {
+      if (estado === 'jugando') {
+        if (!o.activo && o.z > -24) { o.activo = true; o.hit.y1 = 0.6; o.hit.hz = 0.95; o.hit.oz = 0.9; }
+        if (o.activo) o.z += 4 * dt;
+      }
+      o.muneco.animar(o.t * 4, o.activo ? 'tackle' : 'agachado');
+      o.grupo.position.z = o.z;
+    } else {
+      o.grupo.position.z = o.z;
+    }
+    if (o.z > zBorrar || o.borrar) {
+      o.grupo.visible = false; pools[o.tipo].push(o);
+      activos.splice(i, 1);
+    }
+  }
+}
+
+function revisarChoques() {
+  const alto = altoJugador();
+  for (const o of activos) {
+    if (o.tipo === 'moneda') {
+      if (o.recogida) continue;
+      if (Math.abs(o.x - J.x) < 0.75 && Math.abs(o.z) < 0.75 && o.y > J.y - 0.35 && o.y < J.y + alto + 0.35) {
+        o.recogida = true; juntados += poder.activo ? CONFIG.multiplicadorPuntosPoder : 1;
+        hudJuntados.textContent = `${JUNTAR.icono} ${juntados}`;
+        hudJuntados.classList.remove('pop'); void hudJuntados.offsetWidth; hudJuntados.classList.add('pop');
+        sonido(880, 1320, 0.1, 'triangle', 0.08);
+      }
+      continue;
+    }
+    if (o.volando) continue;
+    const h = o.hit;
+    if (Math.abs(o.x - J.x) < 0.33 + h.hx &&
+        Math.abs(o.z + h.oz) < 0.3 + h.hz &&
+        J.y < h.y1 && J.y + alto > h.y0) {
+      // con el poder no te para nada: todo sale volando
+      if (esInvencible()) { tumbar(o); continue; }
+      morir(o); return;
+    }
+  }
+}
+
+/* =====================================================================
+   CÁMARA
+   ===================================================================== */
+function ajustarPantalla() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = camera.aspect < 1 ? 66 : 55;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  camDist = clamp(3.9 / tanH, 7, 13.5);
+  camera.updateProjectionMatrix();
+  scene.fog.near = camDist + 25; scene.fog.far = camDist + 112;
+}
+window.addEventListener('resize', ajustarPantalla);
+ajustarPantalla();
+
+const mirar = new THREE.Vector3();
+function actualizarCamara(dt) {
+  const tx = J.x * 0.55, ty = 1.2 + camDist * 0.42 + J.y * 0.3, tz = camDist * 0.88;
+  const k = 1 - Math.exp(-dt * 8);
+  camera.position.x += (tx - camera.position.x) * k;
+  camera.position.y += (ty - camera.position.y) * k;
+  camera.position.z = tz;
+  mirar.set(J.x * 0.35, 1.2 + J.y * 0.25, -12);
+  if (temblor > 0) {
+    temblor = Math.max(0, temblor - dt);
+    camera.position.x += (Math.random() - 0.5) * temblor * 0.8;
+    camera.position.y += (Math.random() - 0.5) * temblor * 0.8;
+  }
+  camera.lookAt(mirar);
+}
+camera.position.set(0, 1.2 + camDist * 0.42, camDist * 0.88);
+
+/* =====================================================================
+   CONTROLES: deslizar el dedo (o el mouse) y flechas del teclado
+   ===================================================================== */
+let toque = null;
+const lienzo = renderer.domElement;
+lienzo.addEventListener('pointerdown', e => { toque = { x: e.clientX, y: e.clientY, usado: false }; });
+lienzo.addEventListener('pointermove', e => {
+  if (!toque || toque.usado) return;
+  const dx = e.clientX - toque.x, dy = e.clientY - toque.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  toque.usado = true;
+  if (Math.abs(dx) > Math.abs(dy)) accion(dx > 0 ? 'der' : 'izq');
+  else accion(dy > 0 ? 'abajo' : 'arriba');
+});
+const soltar = () => { toque = null; };
+lienzo.addEventListener('pointerup', soltar);
+lienzo.addEventListener('pointercancel', soltar);
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
+  if (estado === 'jugando') {
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') accion('izq');
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') accion('der');
+    else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') accion('arriba');
+    else if (k === 'ArrowDown' || k === 's' || k === 'S') accion('abajo');
+    else if (k === 'p' || k === 'P' || k === 'Escape') pausar();
+    else if (k === 'Enter') activarPoder();
+  } else if ((k === 'Enter' || k === ' ') && (estado === 'menu' || estado === 'fin')) empezar();
+  else if ((k === 'Enter' || k === ' ' || k === 'p' || k === 'P') && estado === 'pausa') seguir();
+});
+
+$('btnJugar').addEventListener('click', empezar);
+$('btnOtra').addEventListener('click', empezar);
+$('btnSeguir').addEventListener('click', seguir);
+function pausar() { if (estado !== 'jugando') return; estado = 'pausa'; $('pausa').classList.remove('oculto'); }
+function seguir() { if (estado !== 'pausa') return; $('pausa').classList.add('oculto'); estado = 'jugando'; ultimo = performance.now(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+
+/* =====================================================================
+   SONIDITOS (sin archivos, generados en el momento)
+   ===================================================================== */
+let audio = null;
+function iniciarAudio() {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+}
+function sonido(f1, f2, dur, tipo, vol) {
+  if (!audio) return;
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.type = tipo; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+
+/* =====================================================================
+   BUCLE PRINCIPAL
+   ===================================================================== */
+let ultimo = performance.now();
+function bucle(ahora) {
+  requestAnimationFrame(bucle);
+  const dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
+
+  if (estado === 'jugando') {
+    actualizarPoder(dt);
+    velocidadBase = Math.min(CONFIG.velocidadMaxima, CONFIG.velocidadInicial + recorrido * CONFIG.aumentoVelocidad);
+    velocidad = velocidadBase * poder.factor;
+    const avance = velocidad * dt;
+    recorrido += avance;
+    metros += avance * (poder.activo ? CONFIG.multiplicadorPuntosPoder : 1);
+    moverMundo(avance);
+    actualizarBoliche(dt, avance);
+    actualizarLetra(dt, avance);
+    porRecorrer -= avance;
+    while (porRecorrer <= 0) {
+      const s = calcularSeparacion();
+      generarFila(Z_APARICION - porRecorrer, s);
+      porRecorrer += s;
+    }
+    actualizarJugador(dt);
+    actualizarObjetos(dt, avance);
+    revisarChoques();
+    actualizarHUD(false);
+  } else if (estado === 'menu') {
+    velocidad = 8;
+    moverMundo(velocidad * dt);
+    actualizarJugador(dt);
+  } else if (estado === 'muriendo') {
+    tMuerte += dt;
+    jugador.animar(0, 'caido');
+    J.y = Math.max(0, J.y - dt * 6);
+    jugador.grupo.position.set(J.x, J.y, Math.min(tMuerte * 3, 0.8));
+    actualizarObjetos(dt, 0);
+    if (tMuerte > 1.1) mostrarFin();
+  } else if (estado === 'fin') {
+    actualizarObjetos(dt, 0);
+  }
+
+  actualizarAura(ahora / 1000);
+  sombraJugador.position.set(J.x, 0.02, jugador.grupo.position.z - (J.desliza ? 0.7 : 0));
+  const sc = Math.max(0.4, 1 - J.y / 4);
+  sombraJugador.scale.set(0.9 * sc, 1, (J.desliza ? 2 : 0.9) * sc);
+
+  actualizarCamara(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(bucle);
+</script>
+</body>
+</html>
