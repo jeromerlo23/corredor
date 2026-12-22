@@ -252,7 +252,10 @@
 </div>
 
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
 </script>
 
 <script type="module">
@@ -288,7 +291,8 @@ const CONFIG = {
   multiplicadorVelocidadPoder: 1.5, // 1.5 = corre 50% más rápido con el poder
   multiplicadorPuntosPoder: 2, // los metros y las cervezas cuentan x2
   puntosPorRivalTumbado: 50,   // metros extra por cada rival que tumbás con el poder
-  puntosPorLibrosTumbados: 30, // metros extra por cada pila de libros que desarmás con el poder
+  puntosPorTackleBag: 30,      // metros extra por cada tackle bag que hacés volar con el poder
+                               // (el perro no suma: se aparta solo)
   puntosPorMesaTumbada: 40,    // metros extra por cada mesa que das vuelta con el poder
   invencibilidadExtra: 1.0,    // segundos que seguís invencible (titilando) cuando termina el poder
 };
@@ -301,6 +305,36 @@ const BOLICHE = {
   intensidadDestellos: 0.35,   // estrobo: 0 = nada · 0.35 = suave · 1 = lo máximo (igual es suave)
   cantidadBailarinas: 18,      // chicas bailando a los costados (0 = ninguna)
   humo: true,                  // humo de colores a los costados (false si se traba)
+};
+
+// ----- Personaje 3D (jugador y rivales) -----
+// Si el archivo no carga, el juego usa el muñeco de cajas de siempre.
+const PERSONAJE = {
+  archivoPersonaje:   'personajes/maniqui.glb',  // ← el modelo 3D (cuerpo y huesos)
+  archivoAnimaciones: 'personajes/maniqui.glb',  // ← el archivo con las animaciones (puede ser el mismo)
+
+  // Qué animación del archivo se usa para cada acción del juego.
+  // Si el personaje nuevo las llama distinto, cambiá SOLO los nombres de la derecha.
+  animaciones: {
+    correr:     'Sprint_Loop',
+    saltar:     'Jump_Loop',
+    deslizarse: 'Roll',             // también podés probar 'Crouch_Fwd_Loop' (agachado)
+    caerse:     'Death01',
+    tackle:     'Jump_Loop',        // el rival que se tira al tackle (el juego lo acuesta en el aire)
+    agachado:   'Crouch_Idle_Loop', // el rival esperando para tirarse
+  },
+
+  altura: 1.85,               // metros que mide en el juego (se ajusta solo, venga en la unidad que venga)
+  rotacion: 180,              // grados: si corre mirando para atrás (hacia la cámara), cambiá entre 0 y 180
+  velocidadCorrer: 1.0,       // más alto = mueve las piernas más rápido
+  transicion: 0.15,           // segundos que tarda en pasar de una animación a otra (suave)
+  pintarPorZonas: true,       // true = lo pinta con los colores del club (para el maniquí liso)
+                              // false = deja los colores/texturas que trae el modelo
+  huesoPelota: 'hand_r',      // hueso al que va pegada la pelota (mano derecha)
+  posicionPelota: [0, 0.1, 0.06], // ajuste fino de la pelota respecto de la mano (metros)
+  tamanoPelota: 0.7,          // 1 = el tamaño de la pelota del muñeco de cajas
+  huesoCadera: 'pelvis',      // el hueso de la cadera (el único al que se le deja mover la posición)
+  animarDedos: false,         // false = no anima los dedos (más liviano para el celular)
 };
 
 // Qué se junta: "cerveza" o "pelota"  ← cambiá SOLO esta línea
@@ -320,7 +354,7 @@ const MATERIAS = [
   'Sistemas de Representación',
 ];
 const EQUIPOS = [
-  { nombre: 'Los Tilos', color: '#1f8f3a', short: '#f4f4f4' },
+  { nombre: 'Los Tilos', color: '#1f8f3a', short: '#1f8f3a' },
   { nombre: 'La Plata Rugby', color: '#f2c40f', short: '#1c3f94' },
 ];
 const CARTELES = [
@@ -441,22 +475,19 @@ const texCancha = (() => {
   // pasto de afuera
   x.fillStyle = '#4b9338'; x.fillRect(0, 0, 512, 1024);
   for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#4b9338' : '#478c35'; x.fillRect(0, i * 5 * ppmY, 512, 5 * ppmY); }
-  // franjas de corte en la cancha
+  // franjas de corte, solo donde están los 3 carriles
   for (let i = 0; i < 8; i++) {
     x.fillStyle = i % 2 ? '#5fb146' : '#52a03d';
-    x.fillRect(px(-7), i * 5 * ppmY, 14 * ppmX, 5 * ppmY);
+    x.fillRect(px(-3.4), i * 5 * ppmY, 6.8 * ppmX, 5 * ppmY);
   }
-  // separación suave entre carriles
+  // separación suave entre los 3 carriles
   x.fillStyle = 'rgba(255,255,255,0.16)';
-  for (const m of [-3.3, -1.1, 1.1, 3.3]) x.fillRect(px(m) - 2, 0, 4, 1024);
-  // líneas laterales
+  for (const m of [-1.1, 1.1]) x.fillRect(px(m) - 2, 0, 4, 1024);
+  // líneas blancas a los costados de los 3 carriles
   x.fillStyle = '#ffffff';
-  for (const m of [-6.5, 6.5]) x.fillRect(px(m) - 3, 0, 6, 1024);
-  // línea que cruza la cancha
-  x.fillRect(px(-6.5), 512 - 3, 13 * ppmX, 6);
-  // líneas punteadas
-  for (let y = 0; y < 1024; y += 40) for (const m of [-5, 5]) x.fillRect(px(m) - 2, y, 4, 20);
-  for (let xx = px(-6.5); xx < px(6.5); xx += 34) x.fillRect(xx, 2, 18, 5);
+  for (const m of [-3.4, 3.4]) x.fillRect(px(m) - 3, 0, 6, 1024);
+  // línea que cruza los carriles
+  x.fillRect(px(-3.4), 512 - 3, 6.8 * ppmX, 6);
   const t = texturaDeCanvas(c);
   t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -481,7 +512,7 @@ const matInstancias = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
 function crearTribuna(s) {
   const g = new THREE.Group();
-  const L = LARGO_SEG, N = 4, x0 = 8.9, paso = 1.3;
+  const L = LARGO_SEG, N = 4, x0 = 6.2, paso = 1.3;
   for (let i = 0; i < N; i++) {
     const h = 0.55 + i * 0.65;
     caja(g, paso, h, L - 0.3, mat(i % 2 ? '#c9c2b5' : '#b8b0a2'), s * (x0 + i * paso + paso / 2), h / 2, 0);
@@ -534,7 +565,7 @@ function crearArboleda(s) {
   const g = new THREE.Group();
   for (let k = 0; k < 5; k++) {
     const a = crearArbol();
-    a.position.set(s * rand(12, 21), 0, rand(-LARGO_SEG / 2, LARGO_SEG / 2));
+    a.position.set(s * rand(7.5, 16), 0, rand(-LARGO_SEG / 2, LARGO_SEG / 2));
     a.scale.setScalar(rand(0.85, 1.3)); g.add(a);
   }
   return g;
@@ -561,7 +592,7 @@ function crearCartel(s, z) {
   tabla.position.y = 0.85; g.add(tabla);
   caja(g, 0.08, 0.5, 0.08, oscuro, -1.4, 0.25, -0.05);
   caja(g, 0.08, 0.5, 0.08, oscuro, 1.4, 0.25, -0.05);
-  g.position.set(s * 7.5, 0, z);
+  g.position.set(s * 4.6, 0, z);
   g.rotation.y = s < 0 ? 0.9 : -0.9;
   return g;
 }
@@ -580,15 +611,253 @@ for (const s of [-1, 1]) {
 }
 
 /* =====================================================================
-   PERSONAJES (muñeco hecho con cajas)
+   PERSONAJES
    ---------------------------------------------------------------------
-   Para cambiar el jugador por un modelo 3D descargado, reemplazá la
-   función crearJugadorPrincipal(). Tiene que devolver:
-     { grupo,  animar(fase, modo) }
+   Cada personaje (jugador o rival) es un "muñeco" con:
+     { grupo, animar(fase, modo), pintar(colores) }
    grupo  = el objeto 3D (con los pies en y=0, mirando hacia -Z)
-   modo   = 'correr' | 'saltar' | 'deslizar' | 'caido'
+   modo   = 'correr' | 'saltar' | 'deslizar' | 'caido' | 'tackle' | 'agachado'
+   Arranca como muñeco de cajas (respaldo) y, cuando termina de cargar el
+   modelo 3D del bloque PERSONAJE (arriba), se cambia solo por el modelo.
    ===================================================================== */
-function crearMuneco(c) {
+
+// Colores del jugador de mi club, para el modelo 3D
+// (cuartos: arriba-izq, arriba-der, abajo-izq, abajo-der · izq/der del jugador)
+const COLORES_CLUB = {
+  cuartos: [COLORES.azul, COLORES.rojo, COLORES.rojo, COLORES.azul],
+  mangaIzq: COLORES.rojo, mangaDer: COLORES.azul,
+  short: COLORES.blanco, medias: COLORES.rojo, botines: '#1a1a1a',
+  piel: COLORES.piel, pelo: COLORES.pelo,
+};
+
+const munecos = [];     // todos los muñecos creados (para pasarlos al modelo 3D cuando cargue)
+let plantilla = null;   // el modelo 3D ya cargado y preparado (null = todavía no / no cargó)
+let dtFrame = 0;        // segundos del último cuadro (para avanzar las animaciones)
+
+function crearMuneco(cajasCfg, colores) {
+  const grupo = new THREE.Group();
+  const cajas = crearMunecoCajas(cajasCfg);
+  grupo.add(cajas.grupo);
+  const m = {
+    grupo, cajas, modelo: null, colores,
+    animar(t, modo) { (m.modelo || m.cajas).animar(t, modo); },
+    pintar(nuevos) { m.colores = nuevos; if (m.modelo) m.modelo.pintar(nuevos); },
+  };
+  munecos.push(m);
+  if (plantilla) ponerModelo(m);
+  return m;
+}
+
+// ---------- carga del modelo 3D (si falla, quedan las cajas) ----------
+async function cargarPersonaje() {
+  try {
+    const [{ GLTFLoader }, SkeletonUtils, { mergeGeometries }] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/utils/SkeletonUtils.js'),
+      import('three/addons/utils/BufferGeometryUtils.js'),
+    ]);
+    const cargador = new GLTFLoader();
+    const cargar = url => new Promise((ok, mal) => cargador.load(url, ok, undefined, mal));
+    const mismoArchivo = PERSONAJE.archivoAnimaciones === PERSONAJE.archivoPersonaje;
+    const [gModelo, gAnim] = await Promise.all([
+      cargar(PERSONAJE.archivoPersonaje),
+      mismoArchivo ? null : cargar(PERSONAJE.archivoAnimaciones),
+    ]);
+    plantilla = prepararPlantilla(gModelo.scene, (gAnim || gModelo).animations, SkeletonUtils, mergeGeometries);
+    munecos.forEach(ponerModelo);
+    renderer.compile(scene, camera); // prepara los "shaders" ahora, para que no se trabe después
+  } catch (e) {
+    console.warn('No se pudo cargar el personaje 3D: se usa el muñeco de cajas.', e);
+  }
+}
+
+// Zona del cuerpo según el nombre del hueso (nombres del maniquí estándar)
+function zonaDeHueso(n) {
+  n = n.toLowerCase();
+  if (/head/.test(n)) return 'cabeza';
+  if (/neck/.test(n)) return 'piel';
+  if (/upperarm/.test(n)) return /_l$|left/.test(n) ? 'mangaIzq' : 'mangaDer';
+  if (/lowerarm|hand|index|middle|pinky|ring|thumb/.test(n)) return 'piel';
+  if (/spine|clavicle|chest/.test(n)) return 'torso';
+  if (/thigh/.test(n)) return 'muslo';
+  if (/calf/.test(n)) return 'medias';
+  if (/foot|ball|toe/.test(n)) return 'botines';
+  return 'short'; // pelvis, root y lo que no se reconozca
+}
+
+function prepararPlantilla(escena, clips, SkeletonUtils, mergeGeometries) {
+  // 1) junto todas las partes del cuerpo en una sola malla (1 dibujo por personaje = más fluido)
+  const mallas = [];
+  escena.traverse(o => { if (o.isSkinnedMesh) mallas.push(o); });
+  if (!mallas.length) throw new Error('el archivo no tiene un personaje con huesos');
+  const original = mallas[0];
+  const pintar = PERSONAJE.pintarPorZonas;
+  const geos = mallas.map(mm => {
+    const g = mm.geometry.clone();
+    const sirven = pintar ? ['position', 'normal', 'skinIndex', 'skinWeight'] : ['position', 'normal', 'skinIndex', 'skinWeight', 'uv'];
+    for (const k of Object.keys(g.attributes)) if (!sirven.includes(k)) g.deleteAttribute(k);
+    return g;
+  });
+  // pintado: un solo material · sin pintar: cada parte conserva su material original
+  let base = geos.length > 1 ? mergeGeometries(geos, !pintar) : geos[0];
+  if (!base) { base = geos[0]; } // si no se pudieron juntar, uso la primera parte
+  const huesos = original.skeleton.bones;
+
+  // 2) zona de cada punto del cuerpo, según el hueso que más lo mueve
+  const pos = base.attributes.position, si = base.attributes.skinIndex, sw = base.attributes.skinWeight;
+  const n = pos.count, zona = new Array(n);
+  const rango = {}; // alto mínimo y máximo de cada zona
+  let sumaIzqX = 0, cantIzq = 0;
+  for (let i = 0; i < n; i++) {
+    let mejor = 0, peso = -1;
+    for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > peso) { peso = w; mejor = si.getComponent(i, k); } }
+    const nombre = huesos[mejor] ? huesos[mejor].name : '';
+    const z = zonaDeHueso(nombre);
+    zona[i] = z;
+    const y = pos.getY(i);
+    const r = rango[z] || (rango[z] = { min: Infinity, max: -Infinity });
+    r.min = Math.min(r.min, y); r.max = Math.max(r.max, y);
+    if (/_l$/i.test(nombre)) { sumaIzqX += pos.getX(i); cantIzq++; }
+  }
+  const ladoIzq = cantIzq && sumaIzqX < 0 ? -1 : 1; // de qué lado (x) está la izquierda del personaje
+  const t = rango.torso || { min: 1, max: 1.5 }, mitadTorso = (t.min + t.max) / 2;
+  const mu = rango.muslo || { min: 0.5, max: 0.9 }, corteShort = mu.min + (mu.max - mu.min) * 0.5;
+  const ca = rango.cabeza || { min: 1.6, max: 1.8 }, cortePelo = ca.max - (ca.max - ca.min) * 0.3;
+  for (let i = 0; i < n; i++) {
+    const y = pos.getY(i);
+    if (zona[i] === 'torso') {
+      const izq = Math.sign(pos.getX(i)) === ladoIzq;
+      zona[i] = y > mitadTorso ? (izq ? 0 : 1) : (izq ? 2 : 3); // índice del cuarto de la camiseta
+    } else if (zona[i] === 'muslo') zona[i] = y > corteShort ? 'short' : 'piel';
+    else if (zona[i] === 'cabeza') zona[i] = y > cortePelo ? 'pelo' : 'piel';
+  }
+
+  // 3) una sola malla nueva con todo, en la escena del modelo
+  const material = PERSONAJE.pintarPorZonas
+    ? new THREE.MeshLambertMaterial({ vertexColors: true })
+    : (mallas.length > 1 ? mallas.map(mm => mm.material) : original.material);
+  if (PERSONAJE.pintarPorZonas) base.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  const unica = new THREE.SkinnedMesh(base, material);
+  unica.name = 'cuerpoPersonaje';
+  original.parent.add(unica);
+  unica.bind(original.skeleton, original.bindMatrix);
+  mallas.forEach(mm => mm.parent.remove(mm));
+
+  // 4) tamaño y orientación: los pies en el piso, mirando hacia adelante
+  base.computeBoundingBox();
+  const caja = base.boundingBox;
+  const escala = PERSONAJE.altura / Math.max(0.01, caja.max.y - caja.min.y);
+
+  // 5) animaciones: me quedo con lo necesario (sin dedos ni escalas = más liviano)
+  const dedos = /(index|middle|pinky|ring|thumb)_?\d/i;
+  const porNombre = {};
+  for (const clip of clips) {
+    const c = clip.clone();
+    c.tracks = c.tracks.filter(tr => {
+      const punto = tr.name.lastIndexOf('.');
+      const hueso = tr.name.slice(0, punto), prop = tr.name.slice(punto + 1);
+      if (prop === 'scale') return false;
+      if (!PERSONAJE.animarDedos && dedos.test(hueso)) return false;
+      if (prop === 'position') return hueso === PERSONAJE.huesoCadera;
+      return true;
+    });
+    porNombre[clip.name] = c;
+  }
+  const faltan = Object.values(PERSONAJE.animaciones).filter(a => !porNombre[a]);
+  if (faltan.length) console.warn('Animaciones que no están en el archivo:', faltan, '· Disponibles:', Object.keys(porNombre));
+
+  return { escena, SkeletonUtils, escala, piso: caja.min.y, clips: porNombre, zona, base, geometrias: {} };
+}
+
+// Copia de la malla con los colores pedidos (comparte todo lo demás: casi no ocupa memoria)
+function geometriaPintada(col) {
+  const P = plantilla, clave = JSON.stringify(col);
+  if (P.geometrias[clave]) return P.geometrias[clave];
+  const g = new THREE.BufferGeometry();
+  g.setIndex(P.base.index);
+  for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, P.base.attributes[k]);
+  const colores = new Float32Array(P.zona.length * 3), c = new THREE.Color();
+  P.zona.forEach((z, i) => {
+    c.set(typeof z === 'number' ? col.cuartos[z] : col[z] || col.piel);
+    colores[i * 3] = c.r; colores[i * 3 + 1] = c.g; colores[i * 3 + 2] = c.b;
+  });
+  g.setAttribute('color', new THREE.BufferAttribute(colores, 3));
+  g.boundingBox = P.base.boundingBox;
+  return (P.geometrias[clave] = g);
+}
+
+// Qué acción de la tabla PERSONAJE.animaciones usa cada modo del juego
+const MODO_A_ACCION = { correr: 'correr', saltar: 'saltar', deslizar: 'deslizarse', caido: 'caerse', tackle: 'tackle', agachado: 'agachado' };
+const UNA_VEZ = ['deslizarse', 'caerse']; // estas no se repiten: se hacen una vez y quedan quietas al final
+
+function ponerModelo(m) {
+  const P = plantilla;
+  const raiz = P.SkeletonUtils.clone(P.escena);
+  raiz.scale.setScalar(P.escala);
+  raiz.position.y = -P.piso * P.escala;
+  const contenedor = new THREE.Group();
+  contenedor.rotation.y = PERSONAJE.rotacion * Math.PI / 180;
+  const pose = new THREE.Group(); // para acostar al rival que se tira al tackle
+  pose.add(contenedor); contenedor.add(raiz);
+  let malla = null;
+  raiz.traverse(o => { if (o.isSkinnedMesh) { malla = o; o.frustumCulled = false; } });
+
+  // pelota pegada a la mano: se mueve con la animación
+  if (m.cajas.pelota) {
+    const hueso = raiz.getObjectByName(PERSONAJE.huesoPelota);
+    if (hueso) {
+      const pelota = crearPelotaRugby();
+      pelota.scale.setScalar(PERSONAJE.tamanoPelota / P.escala);
+      pelota.position.fromArray(PERSONAJE.posicionPelota).multiplyScalar(1 / P.escala);
+      hueso.add(pelota);
+    }
+  }
+
+  // animaciones
+  const mixer = new THREE.AnimationMixer(raiz);
+  const acciones = {};
+  for (const [accion, nombre] of Object.entries(PERSONAJE.animaciones)) {
+    const clip = P.clips[nombre];
+    if (!clip) continue;
+    const a = mixer.clipAction(clip);
+    if (UNA_VEZ.includes(accion)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    acciones[accion] = a;
+  }
+  let actual = null, accionActual = '';
+
+  function cambiarA(accion) {
+    const nueva = acciones[accion] || acciones.correr;
+    accionActual = accion;
+    if (!nueva || nueva === actual) return;
+    nueva.reset().setEffectiveWeight(1).play();
+    if (actual) actual.crossFadeTo(nueva, PERSONAJE.transicion, false); // transición suave
+    actual = nueva;
+  }
+
+  function animar(t, modo) {
+    const accion = MODO_A_ACCION[modo] || 'correr';
+    if (accion !== accionActual) cambiarA(accion);
+    if (actual) {
+      if (accion === 'correr') actual.timeScale = PERSONAJE.velocidadCorrer * (velocidad / CONFIG.velocidadInicial);
+      else if (accion === 'deslizarse') actual.timeScale = actual.getClip().duration / CONFIG.duracionDeslizamiento; // que entre justo en el tiempo tirado
+      else actual.timeScale = 1;
+    }
+    // el rival que se tira al tackle va acostado en el aire
+    if (modo === 'tackle') { pose.rotation.x = -1.35; pose.position.y = 0.35; }
+    else { pose.rotation.x = 0; pose.position.y = 0; }
+    mixer.update(dtFrame);
+  }
+
+  function pintar(col) { if (PERSONAJE.pintarPorZonas && malla && col) malla.geometry = geometriaPintada(col); }
+
+  m.cajas.grupo.visible = false;
+  m.grupo.add(pose);
+  m.modelo = { animar, pintar };
+  pintar(m.colores);
+  animar(0, 'correr');
+}
+
+function crearMunecoCajas(c) {
   // c = { cuartos:[arribaIzq, arribaDer, abajoIzq, abajoDer], mangaIzq, mangaDer, short, medias, piel, pelo, pelota }
   const m = v => (v && v.isMaterial) ? v : mat(v);
   const grupo = new THREE.Group();
@@ -661,7 +930,7 @@ function crearMuneco(c) {
     // si tiene la pelota, el brazo derecho la abraza
     if (pelota && (modo === 'correr' || modo === 'saltar')) { bd.rotation.x = 0.55; bd.rotation.z = 0.25; }
   }
-  return { grupo, cuerpo, animar };
+  return { grupo, cuerpo, animar, pelota };
 }
 
 // El jugador de mi club: cuartos azul y rojo, mangas al revés, short blanco, medias rojas
@@ -671,7 +940,7 @@ function crearJugadorPrincipal() {
     mangaIzq: COLORES.rojo, mangaDer: COLORES.azul,
     short: COLORES.blanco, medias: COLORES.rojo,
     piel: COLORES.piel, pelo: COLORES.pelo, pelota: true,
-  });
+  }, COLORES_CLUB);
 }
 
 function crearPelotaRugby() {
@@ -742,20 +1011,84 @@ function crearLibro(w, h, d) {
   return libro;
 }
 
-// Pila de libros en el piso (hay que saltarla)
-function fabricarPila() {
+// Tackle bags: escudos de entrenamiento acostados en el piso (hay que saltarlos).
+// Se arman 3 y en cada aparición se muestran 1, 2 o 3 en fila en el mismo carril.
+const RADIO_BAG = 0.34, SEPARACION_BAGS = 0.82;
+const geoBag = new THREE.CapsuleGeometry(RADIO_BAG, 1.0, 5, 12);      // cilindro con puntas redondeadas
+const geoFranjaBag = new THREE.CylinderGeometry(RADIO_BAG + 0.012, RADIO_BAG + 0.012, 0.14, 12, 1, true);
+const matBag = new THREE.MeshLambertMaterial({ color: '#7dff1f', emissive: '#2c6a00' }); // verde chillón, con brillo
+const matFranjaBag = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#555555', side: THREE.DoubleSide });
+function fabricarBags() {
   const g = new THREE.Group();
-  const n = 3 + (Math.random() < 0.5 ? 1 : 0);
-  let y = 0, titulo = '';
-  for (let i = 0; i < n; i++) {
-    const h = rand(0.24, 0.29);
-    const l = crearLibro(rand(1.3, 1.55), h, rand(0.95, 1.1));
-    l.position.set(rand(-0.08, 0.08), y + h / 2, rand(-0.06, 0.06));
-    l.rotation.y = rand(-0.14, 0.14);
-    g.add(l); y += h; titulo = l.userData.titulo;
+  const bags = [];
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Group();
+    const cuerpo = new THREE.Mesh(geoBag, matBag);
+    cuerpo.rotation.z = Math.PI / 2; b.add(cuerpo); // acostado, atravesado en el carril
+    for (const fx of [-0.42, 0.42]) {             // franjas blancas
+      const f = new THREE.Mesh(geoFranjaBag, matFranjaBag);
+      f.rotation.z = Math.PI / 2; f.position.x = fx; b.add(f);
+    }
+    b.position.set(0, RADIO_BAG, -i * SEPARACION_BAGS);
+    g.add(b); bags.push(b);
   }
-  g.add(crearSombra(2, 1.6));
-  return { tipo: 'pila', grupo: g, titulo, hit: { hx: 0.78, hz: 0.55, y0: 0, y1: y, oz: 0 } };
+  const sombra = crearSombra(2, 1.4); g.add(sombra);
+  return { tipo: 'bags', grupo: g, bags, sombra, hit: { hx: 0.8, hz: 0.42, y0: 0, y1: RADIO_BAG * 2, oz: 0 } };
+}
+function prepararBags(o) {
+  const n = 1 + Math.floor(Math.random() * 3); // 1, 2 o 3
+  o.bags.forEach((b, i) => { b.visible = i < n; b.rotation.y = rand(-0.08, 0.08); });
+  const largo = (n - 1) * SEPARACION_BAGS;
+  o.sombra.scale.set(1, 1, 1 + largo / 1.4); o.sombra.position.z = -largo / 2;
+  o.hit.hz = RADIO_BAG + 0.04 + largo / 2;   // la fila entera choca
+  o.hit.oz = -largo / 2;                      // centro de la fila
+  o.n = n;
+}
+
+// Perro del club, low poly: echado en el carril o cruzando despacio de un carril a otro
+const COLORES_PERRO = [
+  { pelo: '#7a4a24', manchas: '#f1e6d2' }, // marrón con manchas blancas
+  { pelo: '#1e1e1e', manchas: '#f1e6d2' }, // negro con manchas blancas
+  { pelo: '#a8692e', manchas: '#3b2414' }, // marrón claro con manchas oscuras
+];
+function fabricarPerro() {
+  const col = elegir(COLORES_PERRO), pelo = mat(col.pelo), mancha = mat(col.manchas);
+  const g = new THREE.Group();
+  const perro = new THREE.Group(); g.add(perro); // mira hacia +X (el costado)
+  const cuerpo = new THREE.Group(); perro.add(cuerpo);
+  caja(cuerpo, 0.85, 0.36, 0.34, pelo, 0, 0, 0);
+  caja(cuerpo, 0.3, 0.37, 0.25, mancha, -0.12, 0.01, 0.05);   // manchas
+  caja(cuerpo, 0.2, 0.3, 0.2, mancha, 0.22, 0.03, -0.08);
+  // cabeza con hocico y orejas caídas
+  const cabeza = new THREE.Group(); cabeza.position.set(0.48, 0.2, 0); cuerpo.add(cabeza);
+  caja(cabeza, 0.3, 0.28, 0.28, pelo, 0, 0, 0);
+  caja(cabeza, 0.18, 0.14, 0.18, mancha, 0.2, -0.06, 0);
+  caja(cabeza, 0.06, 0.06, 0.08, mat('#111111'), 0.3, -0.03, 0);        // nariz
+  caja(cabeza, 0.03, 0.04, 0.04, mat('#111111'), 0.15, 0.06, 0.1);      // ojos
+  caja(cabeza, 0.03, 0.04, 0.04, mat('#111111'), 0.15, 0.06, -0.1);
+  for (const s of [-1, 1]) {
+    const oreja = caja(cabeza, 0.12, 0.22, 0.05, pelo, -0.03, -0.06, s * 0.165);
+    oreja.rotation.x = s * 0.25;
+  }
+  // patas (con articulación arriba para caminar)
+  const patas = [];
+  for (const [px, pz] of [[0.3, 0.12], [0.3, -0.12], [-0.3, 0.12], [-0.3, -0.12]]) {
+    const p = new THREE.Group(); p.position.set(px, -0.12, pz); cuerpo.add(p);
+    caja(p, 0.1, 0.32, 0.1, pelo, 0, -0.16, 0);
+    patas.push(p);
+  }
+  // cola que se mueve
+  const cola = new THREE.Group(); cola.position.set(-0.42, 0.12, 0); cuerpo.add(cola);
+  const palo = caja(cola, 0.32, 0.07, 0.07, pelo, -0.15, 0, 0); palo.rotation.z = -0.5;
+  g.add(crearSombra(1.3, 0.8));
+  return { tipo: 'perro', grupo: g, perro, cuerpo, cabeza, patas, cola, hit: { hx: 0.55, hz: 0.3, y0: 0, y1: 0.55, oz: 0 } };
+}
+// Pose del perro: echado (panza en el piso, patas estiradas) o parado
+function posePerro(o, echado) {
+  o.cuerpo.position.y = echado ? 0.19 : 0.46;
+  o.patas.forEach((p, i) => { p.rotation.set(0, 0, echado ? (i < 2 ? 1.45 : -1.45) : 0); }); // estiradas adelante y atrás
+  o.cabeza.rotation.z = echado ? -0.15 : 0;
+  o.hit.y1 = echado ? 0.55 : 0.8;
 }
 
 // Mesa de estudio con libros arriba (hay que pasar por debajo tirándose al piso)
@@ -822,10 +1155,12 @@ function fabricarMesa() {
 function fabricarRival(tipo) {
   const matCam = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const matShort = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const piel = elegir(PIELES), pelo = elegir(['#3b2516', '#1a1a1a', '#8a5a2b', '#d9b26a']);
   const muneco = crearMuneco({
     cuartos: [matCam, matCam, matCam, matCam], mangaIzq: matCam, mangaDer: matCam,
-    short: matShort, medias: matCam, piel: elegir(PIELES), pelo: elegir(['#3b2516', '#1a1a1a', '#8a5a2b', '#d9b26a']),
+    short: matShort, medias: matCam, piel, pelo,
   });
+  muneco.piel = piel; muneco.pelo = pelo; // el color de la camiseta se elige cada vez que aparece
   muneco.grupo.rotation.y = Math.PI; // mira hacia el jugador
   const g = new THREE.Group(); g.add(muneco.grupo);
   g.add(crearSombra(1.1, 1.1));
@@ -833,7 +1168,8 @@ function fabricarRival(tipo) {
 }
 
 const FABRICAS = {
-  pila: fabricarPila,
+  bags: fabricarBags,
+  perro: fabricarPerro,
   mesa: fabricarMesa,
   rival: () => fabricarRival('rival'),
   tackle: () => fabricarRival('tackle'),
@@ -841,7 +1177,7 @@ const FABRICAS = {
 };
 
 /* ---------- reciclado de objetos (para que no se trabe) ---------- */
-const pools = { pila: [], mesa: [], rival: [], tackle: [], moneda: [] };
+const pools = { bags: [], perro: [], mesa: [], rival: [], tackle: [], moneda: [] };
 const activos = [];
 function sacar(tipo, carril, z) {
   let o = pools[tipo].pop();
@@ -868,12 +1204,24 @@ function guardarTodos() {
 
 function ponerObstaculo(tipo, carril, z) {
   const o = sacar(tipo, carril, z);
-  if (tipo === 'pila') { o.mensaje = `Te bochó ${o.titulo}`; o.emoji = '📚'; }
+  if (tipo === 'bags') { prepararBags(o); o.mensaje = 'Te comiste el tackle bag'; o.emoji = '🛡️'; }
+  else if (tipo === 'perro') {
+    // arranca echado; generarFila decide si cruza a otro carril
+    o.echado = true; o.cruzaA = null; o.huye = false; o.altura = 0;
+    posePerro(o, true);
+    o.perro.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
+    o.mensaje = 'Tropezaste con el perro del club'; o.emoji = '🐕';
+  }
   else if (tipo === 'mesa') { o.mensaje = `Te quedaste estudiando ${o.titulo}`; o.emoji = '🤓'; }
   else {
     const eq = elegir(EQUIPOS);
     o.matCam.color.set(eq.color);
     o.matShort.color.set(eq.short);
+    // modelo 3D: todo del color del equipo (camiseta, mangas y medias), short y botines aparte
+    o.muneco.pintar({
+      cuartos: [eq.color, eq.color, eq.color, eq.color], mangaIzq: eq.color, mangaDer: eq.color,
+      short: eq.short, medias: eq.color, botines: '#1a1a1a', piel: o.muneco.piel, pelo: o.muneco.pelo,
+    });
     o.activo = false;
     o.hit.y1 = 1.9; o.hit.hz = 0.38; o.hit.oz = 0; o.hit.hx = 0.42;
     o.mensaje = tipo === 'rival' ? `Te tackleó uno de ${eq.nombre}` : `Te tackleó bajo uno de ${eq.nombre}`;
@@ -1012,12 +1360,12 @@ function calcularSeparacion() {
   return Math.max(h, velocidad * 0.55, 13); // siempre hay tiempo para reaccionar
 }
 function elegirTipo() {
-  const op = [['pila', 3], ['mesa', 3]];
+  const op = [['bags', 1.8], ['perro', 1.4], ['mesa', 3]];
   if (recorrido > 60) op.push(['rival', 2.6]);
   if (recorrido > 150) op.push(['tackle', 2]);
   let total = op.reduce((s, o) => s + o[1], 0), r = Math.random() * total;
   for (const [t, p] of op) { if ((r -= p) <= 0) return t; }
-  return 'pila';
+  return 'bags';
 }
 function generarFila(z, separacion) {
   const d = dificultad();
@@ -1028,13 +1376,23 @@ function generarFila(z, separacion) {
   let letraPuesta = false;
   for (const c of ocupados) {
     const o = ponerObstaculo(elegirTipo(), c, z);
-    // letra arriba de una pila de libros: hay que saltar para agarrarla
-    if (conLetra && !letraPuesta && o.tipo === 'pila' && Math.random() < 0.6) {
-      ponerLetra(c, z, 2.6); letraPuesta = true; continue;
+    // el perro a veces cruza caminando a un carril vecino que esté libre
+    // (así nunca tapa la salida: igual se puede saltar o esquivar)
+    if (o.tipo === 'perro' && Math.random() < 0.5) {
+      const vecinos = libres.filter(l => Math.abs(l - c) === 1);
+      if (vecinos.length) {
+        o.cruzaA = elegir(vecinos); o.echado = false; posePerro(o, false);
+        o.perro.rotation.y = o.cruzaA > c ? 0 : Math.PI; // mira hacia donde camina
+      }
     }
-    // a veces, un arco de cervezas sobre la pila de libros
-    if (o.tipo === 'pila' && Math.random() < 0.35 * CONFIG.frecuenciaCervezas) {
-      for (let i = -2; i <= 2; i++) ponerMoneda(c, z - i * 1.8, 1.0 + 1.5 * (1 - (i * i) / 6.25));
+    const zCentro = z + (o.hit.oz || 0); // centro del obstáculo (la fila de bags es larga)
+    // letra arriba de los tackle bags: hay que saltar para agarrarla
+    if (conLetra && !letraPuesta && o.tipo === 'bags' && Math.random() < 0.6) {
+      ponerLetra(c, zCentro, 2.6); letraPuesta = true; continue;
+    }
+    // a veces, un arco de cervezas sobre los tackle bags
+    if (o.tipo === 'bags' && Math.random() < 0.35 * CONFIG.frecuenciaCervezas) {
+      for (let i = -2; i <= 2; i++) ponerMoneda(c, zCentro - i * 1.8, 1.0 + 1.5 * (1 - (i * i) / 6.25));
     }
   }
   // si no, la letra va en un carril libre (hay que cambiar de carril)
@@ -1090,6 +1448,22 @@ function actualizarJugador(dt) {
   jugador.animar(J.fase, J.desliza ? 'deslizar' : J.enAire ? 'saltar' : 'correr');
   jugador.grupo.position.set(J.x, J.y, 0);
   jugador.grupo.rotation.z = clamp((antes - J.x) / Math.max(dt, 0.001) * 0.012, -0.3, 0.3);
+  darVuelta();
+}
+// Mortal hacia adelante mientras está en el aire: una vuelta completa (360°)
+// que empieza al despegar y termina justo al aterrizar. No cambia ni la altura
+// ni la duración del salto (eso lo sigue manejando la física de siempre).
+const CENTRO_VUELTA = 0.95; // altura del eje de giro (más o menos la cintura)
+function darVuelta() {
+  if (!J.enAire) { jugador.grupo.rotation.x = 0; return; }
+  // cuánto del salto ya pasó (0 = despegue, 1 = aterrizaje), según la velocidad vertical
+  const p = clamp((IMPULSO - J.vy) / (2 * IMPULSO), 0, 1);
+  const suave = p * p * (3 - 2 * p);          // arranca y termina suave
+  const a = -Math.PI * 2 * suave;             // negativo = hacia adelante
+  jugador.grupo.rotation.x = a;
+  // corrijo la posición para que gire sobre la cintura y no sobre los pies
+  jugador.grupo.position.y += CENTRO_VUELTA - CENTRO_VUELTA * Math.cos(a);
+  jugador.grupo.position.z -= CENTRO_VUELTA * Math.sin(a);
 }
 function altoJugador() { return J.desliza ? 0.8 : 1.8; }
 
@@ -1170,40 +1544,26 @@ const cieloNoche = (() => {
   return texturaDeCanvas(c);
 })();
 
-// ---------- pista de baile (baldosas que se iluminan con el ritmo) ----------
-const FILAS_PISTA = 16, TAM_BALDOSA = 1.1;
-const PERIODO_PISTA = FILAS_PISTA * TAM_BALDOSA;
-const cPista = document.createElement('canvas'); cPista.width = 192; cPista.height = 512;
-const ctxPista = cPista.getContext('2d');
-const texBaile = texturaDeCanvas(cPista);
+// ---------- piso gris liso de boliche, con los 3 carriles marcados suave ----------
+const PERIODO_PISTA = 4.4; // metros que abarca el dibujo del piso (se repite)
+const texBaile = (() => {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#4a4a52'; x.fillRect(0, 0, 192, 128);
+  x.fillStyle = 'rgba(0,0,0,0.07)'; x.fillRect(0, 0, 192, 2);      // junta casi invisible (da sensación de velocidad)
+  x.fillStyle = 'rgba(255,255,255,0.28)';
+  for (const lx of [64, 128]) x.fillRect(lx - 1.5, 0, 3, 128);    // separación de carriles
+  x.fillStyle = 'rgba(255,255,255,0.18)';
+  x.fillRect(0, 0, 3, 128); x.fillRect(189, 0, 3, 128);           // bordes
+  return texturaDeCanvas(c);
+})();
 texBaile.wrapS = THREE.ClampToEdgeWrapping; texBaile.wrapT = THREE.RepeatWrapping;
 texBaile.repeat.set(1, LARGO_PISO / PERIODO_PISTA);
-const azar = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
-function dibujarPista(beat) {
-  const x = ctxPista, cw = 32, ch = 32;
-  x.globalAlpha = 1; x.fillStyle = '#07030f'; x.fillRect(0, 0, 192, 512);
-  const patron = Math.floor(beat / 8) % 3; // cada 8 golpes cambia el dibujo
-  for (let r = 0; r < FILAS_PISTA; r++) for (let c = 0; c < 6; c++) {
-    let prendida, color, brillo;
-    if (patron === 0) { prendida = true; color = r + c + beat; brillo = (r + beat) % 2 === 0 ? 1 : 0.45; }
-    else if (patron === 1) { prendida = (r + c + beat) % 2 === 0; color = beat + (c >> 1); brillo = 1; }
-    else { const h = azar(r * 7 + c * 13 + beat * 31); prendida = h > 0.4; color = Math.floor(h * 97); brillo = 0.6 + 0.4 * h; }
-    x.globalAlpha = prendida ? brillo : 0.12;
-    x.fillStyle = BOLICHE.colores[((color % NC) + NC) % NC];
-    x.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
-    if (prendida) { x.globalAlpha = brillo * 0.5; x.fillStyle = '#ffffff'; x.fillRect(c * cw + 6, r * ch + 6, cw - 14, 4); }
-  }
-  // líneas de los 3 carriles
-  x.globalAlpha = 0.85; x.fillStyle = '#ffffff';
-  for (const lx of [64, 128]) x.fillRect(lx - 1.5, 0, 3, 512);
-  x.globalAlpha = 1;
-  texBaile.needsUpdate = true;
-}
-dibujarPista(0);
-const pista = new THREE.Mesh(new THREE.PlaneGeometry(6.6, LARGO_PISO), new THREE.MeshBasicMaterial({ map: texBaile }));
+// con material "Lambert" el piso gris toma el color de las luces del boliche
+const pista = new THREE.Mesh(new THREE.PlaneGeometry(6.6, LARGO_PISO), new THREE.MeshLambertMaterial({ map: texBaile }));
 pista.rotation.x = -Math.PI / 2; pista.position.set(0, 0.012, piso.position.z);
 grupoBoliche.add(pista);
-const pisoNoche = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#1b1030'));
+const pisoNoche = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#2c2c33'));
 pisoNoche.rotation.x = -Math.PI / 2; pisoNoche.position.set(0, 0.004, -100);
 grupoBoliche.add(pisoNoche);
 
@@ -1293,6 +1653,61 @@ caja(grupoBoliche, 0.04, 4, 0.04, mat('#888888'), 0, 12, -24);
 const brilloBola = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrillo, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
 brilloBola.scale.setScalar(4.5); brilloBola.position.copy(bola.position); grupoBoliche.add(brilloBola);
 
+// ---------- reflejos de la bola de espejos: puntos de luz que giran lento ----------
+// sobre el piso, las paredes y las chicas que bailan (todo en 2 piezas: liviano)
+const texPunto = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+})();
+const matPunto = new THREE.MeshBasicMaterial({ map: texPunto, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+const CENTRO_BOLA_Z = bola.position.z;
+const VEL_GIRO_BOLA = 0.22; // qué tan rápido giran los reflejos (lento)
+const puntosPiso = [], puntosPared = [];
+for (let i = 0; i < 70; i++) {
+  puntosPiso.push({ r: rand(1.5, 34), a: rand(0, Math.PI * 2), tam: rand(0.45, 0.8), color: colorBoliche(i).clone().lerp(new THREE.Color(0xffffff), 0.25) });
+}
+for (let i = 0; i < 36; i++) {
+  puntosPared.push({ s: i % 2 ? 1 : -1, y: rand(0.8, 5.4), z0: rand(0, 80), tam: rand(0.5, 0.9), color: colorBoliche(i + 1).clone().lerp(new THREE.Color(0xffffff), 0.25) });
+}
+const imPiso = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matPunto, puntosPiso.length);
+const imPared = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), matPunto, puntosPared.length);
+for (const [im, lista] of [[imPiso, puntosPiso], [imPared, puntosPared]]) {
+  im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  lista.forEach((p, i) => im.setColorAt(i, p.color));
+  im.instanceColor.needsUpdate = true;
+  grupoBoliche.add(im);
+}
+// luz de color que gira con la bola: tiñe a los personajes y las paredes a medida que pasa
+// (está siempre en la escena, apagada de día, para que no haya tirones al entrar al boliche)
+const luzBola = new THREE.DirectionalLight(0xffffff, 0);
+scene.add(luzBola); scene.add(luzBola.target);
+const mPunto = new THREE.Matrix4(), qPunto = new THREE.Quaternion(), ePunto = new THREE.Euler(), vPunto = new THREE.Vector3(), sPunto = new THREE.Vector3();
+function actualizarReflejos() {
+  const t = PULSO.tiempo, zCam = camera.position.z;
+  puntosPiso.forEach((p, i) => {
+    const a = p.a + t * VEL_GIRO_BOLA;
+    p.x = Math.cos(a) * p.r; p.z = CENTRO_BOLA_Z + Math.sin(a) * p.r;
+    const visible = Math.abs(p.x) < 11 && p.z < zCam;
+    mPunto.compose(vPunto.set(p.x, 0.03, p.z), qPunto.setFromEuler(ePunto.set(-Math.PI / 2, 0, 0)), sPunto.setScalar(visible ? p.tam : 0));
+    imPiso.setMatrixAt(i, mPunto);
+  });
+  puntosPared.forEach((p, i) => {
+    const z = -70 + (((p.z0 + t * 2.4 * p.s) % 80) + 80) % 80; // cada pared gira para un lado
+    mPunto.compose(vPunto.set(p.s * 11.28, p.y, z), qPunto.setFromEuler(ePunto.set(0, p.s < 0 ? Math.PI / 2 : -Math.PI / 2, 0)), sPunto.setScalar(p.tam));
+    imPared.setMatrixAt(i, mPunto);
+  });
+  imPiso.instanceMatrix.needsUpdate = true; imPared.instanceMatrix.needsUpdate = true;
+  const a = t * VEL_GIRO_BOLA * 3;
+  luzBola.position.set(Math.cos(a) * 8, 6, Math.sin(a) * 8);
+  luzBola.target.position.set(0, 0, 0);
+  luzBola.color.copy(colorBoliche(PULSO.beat + 1));
+  luzBola.intensity = 0.55 + 0.35 * Math.max(0, Math.sin(t * 1.7));
+}
+
 const humos = [];
 if (BOLICHE.humo) {
   const texHumo = (() => {
@@ -1342,6 +1757,7 @@ function entrarBoliche() {
 function salirBoliche(conFlash) {
   if (!enBoliche) return;
   enBoliche = false;
+  luzBola.intensity = 0;
   if (conFlash) flashTransicion();
   grupoBoliche.visible = false;
   segmentos.forEach(g => { g.visible = true; });
@@ -1359,7 +1775,6 @@ function actualizarBoliche(dt, avance) {
   actualizarPulso(dt);
   const { beat, fase } = PULSO;
   if (PULSO.nuevoBeat) {
-    dibujarPista(beat);
     rotarLuces(beat);
     if (beat % 2 === 0) estrobo();
   }
@@ -1374,7 +1789,8 @@ function actualizarBoliche(dt, avance) {
     h.material.color.copy(colorBoliche(beat + i));
     h.material.opacity = 0.11 + golpe * 0.08;
   });
-  bola.rotation.y += dt * 1.2;
+  bola.rotation.y = PULSO.tiempo * VEL_GIRO_BOLA; // gira junto con sus reflejos
+  actualizarReflejos();
   brilloBola.material.opacity = 0.3 + golpe * 0.4;
   for (const d of djs) d.position.y = Math.sin(fase * Math.PI) * 0.08;
   const zCam = camera.position.z;
@@ -1585,7 +2001,7 @@ function aviso(texto) {
 function tumbar(o) {
   o.volando = true; o.tv = 0; o.altura = 0; o.desarmado = true;
   const lado = Math.abs(o.x - J.x) < 0.3 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(o.x - J.x);
-  let puntos, texto;
+  let puntos;
   // las sombras no vuelan
   o.grupo.children.forEach(c => { if (c.userData.sombra) c.visible = false; });
   if (o.tipo === 'rival' || o.tipo === 'tackle') {
@@ -1593,24 +2009,23 @@ function tumbar(o) {
     o.vx = lado * rand(7, 10); o.vy = rand(10, 13); o.vz = -velocidad * rand(0.75, 0.9); // queda a la vista mientras vuela
     o.gx = rand(6, 12); o.gz = lado * rand(8, 14);
     poder.tumbadosRivales++;
-    puntos = CONFIG.puntosPorRivalTumbado; texto = '¡TUMBADO!';
+    puntos = CONFIG.puntosPorRivalTumbado;
     festejarBoliche();
-  } else if (o.tipo === 'pila') {
-    // pila: los libros se desarman y vuelan para todos lados
-    o.vx = 0; o.vy = 0; o.vz = -velocidad * 0.6; o.gx = 0; o.gz = 0;
-    desparramar(o, 1);
+  } else if (o.tipo === 'bags') {
+    // tackle bags: salen volando girando hacia un costado, como los rivales
+    o.vx = lado * rand(6, 9); o.vy = rand(9, 12); o.vz = -velocidad * rand(0.75, 0.9);
+    o.gx = rand(5, 9); o.gz = lado * rand(6, 11);
     poder.tumbadosCosas++;
-    puntos = CONFIG.puntosPorLibrosTumbados; texto = '¡CHAU LIBROS!';
+    puntos = CONFIG.puntosPorTackleBag;
   } else {
     // mesa: se da vuelta y sale despedida, con los libros volando
     o.vx = lado * rand(3, 5); o.vy = rand(8, 10); o.vz = -velocidad * 0.8;
     o.gx = -rand(5, 8); o.gz = lado * rand(2, 5);
     desparramar(o, 0.8);
     poder.tumbadosCosas++;
-    puntos = CONFIG.puntosPorMesaTumbada; texto = '¡MESA DADA VUELTA!';
+    puntos = CONFIG.puntosPorMesaTumbada;
   }
-  metros += puntos;
-  aviso(`${texto} +${puntos}`);
+  metros += puntos; // sin texto en pantalla: solo sube el contador de arriba
   temblor = 0.15;
   sonido(150, 600, 0.25, 'square', 0.08);
 }
@@ -1714,6 +2129,7 @@ function actualizarObjetos(dt, avance) {
       o.x += o.vx * dt; o.z += o.vz * dt; o.vy -= 22 * dt; o.altura = Math.max(0, o.altura + o.vy * dt);
       o.grupo.rotation.x += o.gx * dt; o.grupo.rotation.z += o.gz * dt;
       o.grupo.position.set(o.x, o.altura, o.z);
+      if (o.muneco) o.muneco.animar(0, 'caido'); // el rival tumbado cae mientras vuela
       if (o.piezas) for (const p of o.piezas) { // libros volando para todos lados
         p.vy -= 22 * dt;
         p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
@@ -1734,6 +2150,9 @@ function actualizarObjetos(dt, avance) {
       }
       o.muneco.animar(o.t * 4, o.activo ? 'tackle' : 'agachado');
       o.grupo.position.z = o.z;
+    } else if (o.tipo === 'perro') {
+      actualizarPerro(o, dt);
+      o.grupo.position.set(o.x, o.altura, o.z);
     } else {
       o.grupo.position.z = o.z;
     }
@@ -1742,6 +2161,38 @@ function actualizarObjetos(dt, avance) {
       activos.splice(i, 1);
     }
   }
+}
+
+// ---------- el perro del club ----------
+const VELOCIDAD_PERRO = 1.3; // metros por segundo cuando cruza (lento)
+function actualizarPerro(o, dt) {
+  const moverPatas = vel => o.patas.forEach((p, i) => { p.rotation.z = Math.sin(o.t * vel + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55; });
+  // la cola se mueve siempre (más rápido si está contento esquivándote)
+  o.cola.rotation.y = Math.sin(o.t * (o.huye ? 24 : 11)) * 0.7;
+  // con el poder, cuando te acercás, salta para un costado y se aparta
+  if (!o.huye && esInvencible() && o.z > -16 && Math.abs(o.x - J.x) < 1.8) apartarPerro(o);
+  if (o.huye) {
+    if (Math.abs(o.x) < 4.8) o.x += o.dirHuye * 7 * dt;
+    o.vy -= 22 * dt; o.altura = Math.max(0, o.altura + o.vy * dt);
+    moverPatas(26);
+    return;
+  }
+  // cruzando de un carril a otro
+  if (o.cruzaA !== null && estado === 'jugando' && o.z > -45) {
+    const destino = CARRILES[o.cruzaA], paso = VELOCIDAD_PERRO * dt;
+    if (Math.abs(destino - o.x) > paso) { o.x += Math.sign(destino - o.x) * paso; moverPatas(10); }
+    else { o.x = destino; o.carril = o.cruzaA; o.cruzaA = null; o.patas.forEach(p => { p.rotation.z = 0; }); }
+  }
+  if (!o.echado) o.cuerpo.position.y = 0.46 + Math.abs(Math.sin(o.t * 10)) * (o.cruzaA !== null ? 0.025 : 0);
+}
+// Durante el poder el perro no sale volando: pega un salto para un costado y se va moviendo la cola
+function apartarPerro(o) {
+  o.huye = true; o.echado = false; o.cruzaA = null;
+  posePerro(o, false);
+  o.dirHuye = Math.abs(o.x - J.x) > 0.2 ? Math.sign(o.x - J.x) : (o.x <= 0 ? -1 : 1);
+  if (Math.abs(o.x) > 1 && Math.sign(o.x) !== o.dirHuye) o.dirHuye = Math.sign(o.x); // siempre hacia afuera
+  o.perro.rotation.y = o.dirHuye > 0 ? 0 : Math.PI;
+  o.vy = 6;
 }
 
 function revisarChoques() {
@@ -1757,13 +2208,17 @@ function revisarChoques() {
       }
       continue;
     }
-    if (o.volando) continue;
+    if (o.volando || o.huye) continue;
     const h = o.hit;
     if (Math.abs(o.x - J.x) < 0.33 + h.hx &&
         Math.abs(o.z + h.oz) < 0.3 + h.hz &&
         J.y < h.y1 && J.y + alto > h.y0) {
       // con el poder no te para nada: todo sale volando
-      if (esInvencible()) { tumbar(o); continue; }
+      if (esInvencible()) {
+        if (o.tipo === 'perro') apartarPerro(o); // el perro no vuela: se aparta (sin puntos)
+        else tumbar(o);
+        continue;
+      }
       morir(o); return;
     }
   }
@@ -1867,6 +2322,7 @@ let ultimo = performance.now();
 function bucle(ahora) {
   requestAnimationFrame(bucle);
   const dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
+  dtFrame = dt; // las animaciones de los personajes avanzan con esto
 
   if (estado === 'jugando') {
     actualizarPoder(dt);
@@ -1894,17 +2350,19 @@ function bucle(ahora) {
     actualizarJugador(dt);
   } else if (estado === 'muriendo') {
     tMuerte += dt;
+    jugador.grupo.rotation.x = 0; // si chocó en plena vuelta, cae derecho
     jugador.animar(0, 'caido');
     J.y = Math.max(0, J.y - dt * 6);
     jugador.grupo.position.set(J.x, J.y, Math.min(tMuerte * 3, 0.8));
     actualizarObjetos(dt, 0);
     if (tMuerte > 1.1) mostrarFin();
   } else if (estado === 'fin') {
+    jugador.animar(0, 'caido'); // termina de caerse aunque ya esté la pantalla de fin
     actualizarObjetos(dt, 0);
   }
 
   actualizarAura(ahora / 1000);
-  sombraJugador.position.set(J.x, 0.02, jugador.grupo.position.z - (J.desliza ? 0.7 : 0));
+  sombraJugador.position.set(J.x, 0.02, (J.enAire ? 0 : jugador.grupo.position.z) - (J.desliza ? 0.7 : 0));
   const sc = Math.max(0.4, 1 - J.y / 4);
   sombraJugador.scale.set(0.9 * sc, 1, (J.desliza ? 2 : 0.9) * sc);
 
@@ -1912,6 +2370,7 @@ function bucle(ahora) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(bucle);
+cargarPersonaje(); // carga el modelo 3D en segundo plano (mientras tanto, muñeco de cajas)
 </script>
 </body>
 </html>
