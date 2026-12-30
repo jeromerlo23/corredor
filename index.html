@@ -284,6 +284,12 @@ const CONFIG = {
 
   velocidadRival: 6,           // qué tan rápido viene corriendo el rival de frente
 
+  // ----- La novia (se esquiva cambiando de carril; elimina siempre, incluso con el Poder) -----
+  frecuenciaNovia: 0.06,       // qué tan seguido aparece: 0.06 = en 6 de cada 100 filas (0 = nunca)
+  frecuenciaNoviaPoder: 0.18,  // lo mismo, pero mientras dura el Poder Chodere
+  metrosSinNovia: 120,         // metros al arrancar en los que todavía no aparece
+  velocidadNovia: 1.6,         // metros por segundo cuando se acerca caminando
+
   // ----- Letras y Poder Chodere -----
   palabra: ['C', 'H', 'O', 'D', 'E', 'R', 'E'], // las letras a juntar, en orden
   distanciaLetras: 1000,       // metros en los que se reparten las letras
@@ -335,6 +341,17 @@ const PERSONAJE = {
   tamanoPelota: 0.7,          // 1 = el tamaño de la pelota del muñeco de cajas
   huesoCadera: 'pelvis',      // el hueso de la cadera (el único al que se le deja mover la posición)
   animarDedos: false,         // false = no anima los dedos (más liviano para el celular)
+};
+
+// ----- La novia -----
+// Si los archivos no cargan, se usa una versión hecha con cajas.
+const NOVIA = {
+  archivoPersonaje:   'personajes/novia/cuerpo.glb',
+  archivosAnimaciones: ['personajes/novia/anim-walk.glb', 'personajes/novia/anim-idle.glb'],
+  animaciones: { caminar: 'Walk', parada: 'Idle' },
+  altura: 1.75,                // metros
+  remera: '#e8112d', jean: '#2f5fa8', zapatillas: '#f4f4f4',
+  pelo: '#3a1d10', piel: '#f0b48c',
 };
 
 // Qué se junta: "cerveza" o "pelota"  ← cambiá SOLO esta línea
@@ -1046,13 +1063,9 @@ function prepararBags(o) {
 }
 
 // Perro del club, low poly: echado en el carril o cruzando despacio de un carril a otro
-const COLORES_PERRO = [
-  { pelo: '#7a4a24', manchas: '#f1e6d2' }, // marrón con manchas blancas
-  { pelo: '#1e1e1e', manchas: '#f1e6d2' }, // negro con manchas blancas
-  { pelo: '#a8692e', manchas: '#3b2414' }, // marrón claro con manchas oscuras
-];
+const COLOR_PERRO = { pelo: '#a8692e', manchas: '#3b2414' }; // marrón, con el hocico y el lomo más oscuros
 function fabricarPerro() {
-  const col = elegir(COLORES_PERRO), pelo = mat(col.pelo), mancha = mat(col.manchas);
+  const pelo = mat(COLOR_PERRO.pelo), mancha = mat(COLOR_PERRO.manchas);
   const g = new THREE.Group();
   const perro = new THREE.Group(); g.add(perro); // mira hacia +X (el costado)
   const cuerpo = new THREE.Group(); perro.add(cuerpo);
@@ -1167,7 +1180,206 @@ function fabricarRival(tipo) {
   return { tipo, grupo: g, muneco, matCam, matShort, hit: { hx: 0.42, hz: 0.38, y0: 0, y1: 1.9, oz: 0 } };
 }
 
+/* ---------- LA NOVIA ----------
+   Parada en un carril con los brazos cruzados, el celular en la mano y cara de
+   enojada (a veces se acerca caminando). Mira hacia el jugador (+Z). */
+const novias = [];          // todas las creadas (para pasarlas al modelo 3D cuando cargue)
+let plantillaNovia = null;  // el modelo 3D ya preparado (null = todavía no / no cargó)
+
+// Signo de bronca que le flota arriba de la cabeza: ayuda a verla de lejos y en el boliche
+const matBronca = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.font = '52px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('💢', 32, 35);
+  return new THREE.SpriteMaterial({ map: texturaDeCanvas(c), transparent: true, depthWrite: false });
+})();
+
+function fabricarNovia() {
+  const g = new THREE.Group();
+  const cajas = crearNoviaCajas(); g.add(cajas);
+  const bronca = new THREE.Sprite(matBronca); bronca.position.set(0.4, 2.15, 0); g.add(bronca);
+  g.add(crearSombra(1.1, 1.1));
+  // y1 altísimo: no se puede saltar · y0 = 0: tampoco pasar por abajo
+  const o = { tipo: 'novia', grupo: g, cajas, bronca, animar: null, hit: { hx: 0.42, hz: 0.3, y0: 0, y1: 99, oz: 0 } };
+  novias.push(o);
+  if (plantillaNovia) ponerModeloNovia(o);
+  return o;
+}
+
+// Versión de respaldo, con cajas (solo se ve si no carga el modelo 3D)
+function crearNoviaCajas() {
+  const g = new THREE.Group();
+  const piel = mat(NOVIA.piel), pelo = mat(NOVIA.pelo), remera = mat(NOVIA.remera), jean = mat(NOVIA.jean), negro = mat('#1a1a1a');
+  for (const s of [-1, 1]) {
+    caja(g, 0.17, 0.78, 0.19, jean, s * 0.11, 0.47, 0);
+    caja(g, 0.17, 0.1, 0.28, mat(NOVIA.zapatillas), s * 0.11, 0.05, 0.05);
+    caja(g, 0.13, 0.3, 0.16, remera, s * 0.27, 1.2, 0.02);          // brazos: arriba...
+    const ceja = caja(g, 0.1, 0.03, 0.02, negro, s * 0.07, 1.6, 0.145); ceja.rotation.z = s * 0.45; // enojada
+    caja(g, 0.045, 0.05, 0.02, negro, s * 0.07, 1.54, 0.142);
+    caja(g, 0.06, 0.6, 0.24, pelo, s * 0.165, 1.38, -0.04);         // pelo largo a los costados
+  }
+  caja(g, 0.42, 0.5, 0.24, remera, 0, 1.12, 0);
+  caja(g, 0.5, 0.11, 0.12, piel, 0, 1.09, 0.17);                     // ...y cruzados adelante
+  caja(g, 0.46, 0.1, 0.1, piel, 0, 1.18, 0.2);
+  caja(g, 0.1, 0.19, 0.03, negro, -0.2, 1.28, 0.24);                 // celular
+  caja(g, 0.28, 0.32, 0.28, piel, 0, 1.54, 0);
+  caja(g, 0.1, 0.025, 0.02, negro, 0, 1.44, 0.142);                  // boca
+  caja(g, 0.36, 0.1, 0.34, pelo, 0, 1.73, -0.01);
+  caja(g, 0.36, 0.75, 0.08, pelo, 0, 1.36, -0.16);
+  return g;
+}
+
+// Ropa y cara, dibujadas en una imagen con el mismo orden que usan los modelos de Kenney
+function texturaNovia() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d'); x.scale(0.5, 0.5); // dibujo en una hoja de 1024
+  const rect = (color, a, b, w, h) => { x.fillStyle = color; x.fillRect(a, b, w, h); };
+  rect(NOVIA.piel, 0, 0, 1024, 1024);
+  rect(NOVIA.remera, 72, 478, 502, 546);               // remera con mangas cortas
+  rect(NOVIA.zapatillas, 630, 0, 394, 134);            // suelas
+  rect(NOVIA.zapatillas, 630, 134, 194, 390);          // zapatillas
+  rect(NOVIA.jean, 611, 764, 413, 260);                // jean
+  // pelo pintado en la cabeza, con la frente y la cara libres
+  x.fillStyle = NOVIA.pelo;
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(640, 0); x.lineTo(640, 420); x.lineTo(470, 420);
+  x.quadraticCurveTo(420, 260, 392, 190); x.quadraticCurveTo(350, 166, 320, 150);
+  x.quadraticCurveTo(290, 166, 248, 190); x.quadraticCurveTo(220, 260, 170, 420); x.lineTo(0, 420);
+  x.fill();
+  // cara de enojada
+  const CX = 320;
+  for (const s of [-1, 1]) {
+    x.fillStyle = 'rgba(226,60,50,0.35)'; x.beginPath(); x.ellipse(CX + s * 46, 250, 17, 11, 0, 0, 7); x.fill(); // cachetes colorados
+    x.fillStyle = '#ffffff'; x.beginPath(); x.ellipse(CX + s * 34, 224, 15, 15, 0, 0, 7); x.fill();
+    x.fillStyle = '#1a0d08'; x.beginPath(); x.ellipse(CX + s * 31, 226, 9, 11, 0, 0, 7); x.fill();
+    // párpado y ceja inclinados hacia el centro
+    x.fillStyle = NOVIA.piel; x.beginPath(); x.moveTo(CX + s * 10, 222); x.lineTo(CX + s * 56, 204); x.lineTo(CX + s * 50, 194); x.lineTo(CX + s * 8, 200); x.fill();
+    x.strokeStyle = '#1a0d08'; x.lineWidth = 9; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(CX + s * 13, 217); x.lineTo(CX + s * 56, 197); x.stroke();
+  }
+  x.strokeStyle = '#8f1f1f'; x.lineWidth = 7;
+  x.beginPath(); x.arc(CX, 284, 19, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); // boca para abajo
+  const tex = texturaDeCanvas(c); tex.flipY = false; // así vienen las imágenes de los .glb
+  return tex;
+}
+
+async function cargarNovia() {
+  try {
+    const [{ GLTFLoader }, SkeletonUtils] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/utils/SkeletonUtils.js'),
+    ]);
+    const cargador = new GLTFLoader();
+    const cargar = url => new Promise((ok, mal) => cargador.load(url, ok, undefined, mal));
+    const [modelo, ...anims] = await Promise.all([NOVIA.archivoPersonaje, ...NOVIA.archivosAnimaciones].map(cargar));
+    plantillaNovia = prepararNovia(modelo.scene, anims.flatMap(a => a.animations), SkeletonUtils);
+    novias.forEach(ponerModeloNovia);
+    // dejo una lista de antemano, así el juego no se traba la primera vez que aparece
+    if (!novias.length) {
+      const o = sacar('novia', 1, Z_APARICION);
+      activos.splice(activos.indexOf(o), 1); pools.novia.push(o);
+      renderer.compile(scene, camera);
+      renderer.initTexture(plantillaNovia.textura);
+      o.grupo.visible = false;
+    }
+  } catch (e) {
+    console.warn('No se pudo cargar el modelo de la novia: se usa la versión de cajas.', e);
+  }
+}
+
+function prepararNovia(escena, clips, SkeletonUtils) {
+  escena.updateMatrixWorld(true);
+  let malla = null;
+  escena.traverse(o => { if (o.isSkinnedMesh) malla = o; });
+  if (!malla) throw new Error('el archivo no tiene un personaje con huesos');
+  const textura = texturaNovia();
+  // con un poco de luz propia, para que se distinga en el boliche
+  malla.material = new THREE.MeshLambertMaterial({ map: textura, emissive: 0xffffff, emissiveMap: textura, emissiveIntensity: 0.45 });
+  malla.frustumCulled = false;
+  const caja3 = new THREE.Box3().setFromBufferAttribute(malla.geometry.attributes.position);
+  const escala = NOVIA.altura / (caja3.max.y - caja3.min.y);
+  const hueso = n => escena.getObjectByName(n);
+
+  // pelo largo, pegado a la cabeza (medidas del modelo original: mide unas 3 unidades)
+  const matPelo = new THREE.MeshLambertMaterial({ color: NOVIA.pelo, emissive: NOVIA.pelo, emissiveIntensity: 0.35, flatShading: true, side: THREE.DoubleSide });
+  const melena = new THREE.Group();
+  const casco = new THREE.Mesh(new THREE.SphereGeometry(0.31, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), matPelo);
+  casco.scale.set(0.92, 0.75, 1.02); casco.position.set(0, 2.92, 0.045); melena.add(casco);
+  // cortina de pelo: rodea la nuca y los costados, abierta adelante
+  const abertura = 1.15; // cuánto queda abierto para la cara (radianes hacia cada lado)
+  const largo = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.36, 1.05, 10, 2, true, abertura, Math.PI * 2 - abertura * 2), matPelo);
+  largo.scale.z = 1.0; largo.position.set(0, 2.42, 0.03); melena.add(largo);
+  escena.add(melena); hueso('Head').attach(melena);
+
+  // brazos cruzados: apunto cada hueso hacia donde tiene que ir
+  const apuntar = (nombre, hijo, x, y, z) => {
+    const h = hueso(nombre), k = hueso(hijo);
+    escena.updateMatrixWorld(true);
+    const a = h.getWorldPosition(new THREE.Vector3()), b = k.getWorldPosition(new THREE.Vector3());
+    const giro = new THREE.Quaternion().setFromUnitVectors(b.sub(a).normalize(), new THREE.Vector3(x, y, z).normalize());
+    const mundo = giro.multiply(h.getWorldQuaternion(new THREE.Quaternion()));
+    h.quaternion.copy(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mundo));
+  };
+  apuntar('LeftArm', 'LeftForeArm', 0.25, -0.8, 0.55);
+  apuntar('LeftForeArm', 'LeftHand', -0.93, 0.12, 0.3);
+  apuntar('RightArm', 'RightForeArm', -0.25, -0.72, 0.68);
+  apuntar('RightForeArm', 'RightHand', 0.85, 0.42, 0.3);
+  escena.updateMatrixWorld(true);
+
+  // celular en la mano derecha, con la pantalla prendida
+  const celu = new THREE.Group();
+  celu.add(new THREE.Mesh(geoCaja(0.17, 0.34, 0.04), mat('#111111')));
+  const pantalla = new THREE.Mesh(geoCaja(0.14, 0.29, 0.01), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }));
+  pantalla.position.z = 0.024; celu.add(pantalla);
+  hueso('RightHandIndex1').getWorldPosition(celu.position);
+  celu.position.y += 0.14; celu.position.z += 0.09; celu.rotation.z = -0.25;
+  escena.add(celu); hueso('RightHand').attach(celu);
+
+  // animaciones: las piernas y el cuerpo se mueven; los brazos quedan cruzados
+  const porNombre = {};
+  for (const clip of clips) {
+    const c = clip.clone();
+    c.tracks = c.tracks.filter(t => !/scale$/.test(t.name) && !/(Shoulder|Arm|Hand)/.test(t.name));
+    porNombre[clip.name] = c;
+  }
+  return { escena, SkeletonUtils, escala, piso: caja3.min.y, clips: porNombre, textura };
+}
+
+function ponerModeloNovia(o) {
+  const P = plantillaNovia;
+  const raiz = P.SkeletonUtils.clone(P.escena);
+  raiz.scale.setScalar(P.escala); raiz.position.y = -P.piso * P.escala;
+  const mixer = new THREE.AnimationMixer(raiz);
+  let actual = null, cual = '';
+  o.animar = (dt, nombre) => {
+    if (nombre !== cual) {
+      cual = nombre;
+      const clip = P.clips[NOVIA.animaciones[nombre]];
+      if (clip) {
+        const nueva = mixer.clipAction(clip); nueva.reset().setEffectiveWeight(1).play();
+        if (actual) actual.crossFadeTo(nueva, 0.2, false);
+        actual = nueva;
+      }
+    }
+    mixer.update(dt);
+  };
+  // el modelo va adentro del mismo grupo que las cajas
+  o.cajas.children.forEach(c => { c.visible = false; });
+  o.cajas.add(raiz);
+  o.animar(0, 'parada');
+}
+
+function actualizarNovia(o, dt) {
+  const camina = o.camina && estado === 'jugando' && o.z > -70;
+  if (camina) o.z += CONFIG.velocidadNovia * dt; // se acerca de frente por su carril
+  if (o.animar) o.animar(dt, camina ? 'caminar' : 'parada');
+  else o.cajas.position.y = camina ? Math.abs(Math.sin(o.t * 8)) * 0.05 : 0;
+  o.bronca.scale.setScalar(0.75 + Math.sin(o.t * 9) * 0.1); // el signo de bronca late
+  o.grupo.position.set(o.x, 0, o.z);
+}
+
 const FABRICAS = {
+  novia: fabricarNovia,
   bags: fabricarBags,
   perro: fabricarPerro,
   mesa: fabricarMesa,
@@ -1177,7 +1389,7 @@ const FABRICAS = {
 };
 
 /* ---------- reciclado de objetos (para que no se trabe) ---------- */
-const pools = { bags: [], perro: [], mesa: [], rival: [], tackle: [], moneda: [] };
+const pools = { novia: [], bags: [], perro: [], mesa: [], rival: [], tackle: [], moneda: [] };
 const activos = [];
 function sacar(tipo, carril, z) {
   let o = pools[tipo].pop();
@@ -1211,6 +1423,10 @@ function ponerObstaculo(tipo, carril, z) {
     posePerro(o, true);
     o.perro.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
     o.mensaje = 'Tropezaste con el perro del club'; o.emoji = '🐕';
+  }
+  else if (tipo === 'novia') {
+    o.camina = Math.random() < 0.5; // a veces espera parada, a veces se acerca
+    o.mensaje = 'Te cruzaste con tu novia. Perdiste.'; o.emoji = '😡';
   }
   else if (tipo === 'mesa') { o.mensaje = `Te quedaste estudiando ${o.titulo}`; o.emoji = '🤓'; }
   else {
@@ -1374,8 +1590,12 @@ function generarFila(z, separacion) {
   const ocupados = orden.slice(0, bloqueados), libres = orden.slice(bloqueados);
   const conLetra = quiereLetra(z);
   let letraPuesta = false;
+  // la novia: de sorpresa, como mucho una por fila (más seguido durante el poder)
+  const probNovia = poder.activo ? CONFIG.frecuenciaNoviaPoder : CONFIG.frecuenciaNovia;
+  let faltaNovia = recorrido - z > CONFIG.metrosSinNovia && Math.random() < probNovia;
   for (const c of ocupados) {
-    const o = ponerObstaculo(elegirTipo(), c, z);
+    const o = ponerObstaculo(faltaNovia ? 'novia' : elegirTipo(), c, z);
+    faltaNovia = false;
     // el perro a veces cruza caminando a un carril vecino que esté libre
     // (así nunca tapa la salida: igual se puede saltar o esquivar)
     if (o.tipo === 'perro' && Math.random() < 0.5) {
@@ -2153,6 +2373,8 @@ function actualizarObjetos(dt, avance) {
     } else if (o.tipo === 'perro') {
       actualizarPerro(o, dt);
       o.grupo.position.set(o.x, o.altura, o.z);
+    } else if (o.tipo === 'novia') {
+      actualizarNovia(o, dt);
     } else {
       o.grupo.position.z = o.z;
     }
@@ -2213,7 +2435,12 @@ function revisarChoques() {
     if (Math.abs(o.x - J.x) < 0.33 + h.hx &&
         Math.abs(o.z + h.oz) < 0.3 + h.hz &&
         J.y < h.y1 && J.y + alto > h.y0) {
-      // con el poder no te para nada: todo sale volando
+      // la novia es lo único que te elimina siempre, hasta con el poder
+      if (o.tipo === 'novia') {
+        if (poder.activo) o.mensaje = 'Tu novia te encontró en el boliche. Perdiste.';
+        morir(o); return;
+      }
+      // con el poder no te para nada más: todo sale volando
       if (esInvencible()) {
         if (o.tipo === 'perro') apartarPerro(o); // el perro no vuela: se aparta (sin puntos)
         else tumbar(o);
@@ -2370,6 +2597,7 @@ function bucle(ahora) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(bucle);
+cargarNovia();
 cargarPersonaje(); // carga el modelo 3D en segundo plano (mientras tanto, muñeco de cajas)
 </script>
 </body>
